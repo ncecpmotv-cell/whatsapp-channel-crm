@@ -36,8 +36,14 @@ https://almahdiya-platform.tail89e761.ts.net:8445/ui
 
 - المشاركة بين tailnetين تحتاج جلسة إدارة في المتصفح لكل جهاز، وتنكسر عند تغيّر الملكية.
 - النفق مبني على **IP العام** للسيرفر لا على Tailscale، فيصمد عند انقطاع الـtailnet.
-- الوحدة `crm-tunnel.service` على السيرفر: `Restart=always`، و`rtunnel` على الجوال: حلقة
-  إعادة اتصال كل ٥ ثوانٍ. كلاهما يعمل تحت runit/systemd.
+- الوحدة `crm-tunnel.service` على السيرفر (نسختها في `scripts/systemd/crm-tunnel.service`):
+  `Restart=always`، و`rtunnel` على الجوال: حلقة إعادة اتصال كل ٥ ثوانٍ.
+
+```bash
+sudo cp scripts/systemd/crm-tunnel.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now crm-tunnel
+sudo tailscale serve --bg --https=8445 http://127.0.0.1:8095
+```
 
 ## التحقق
 

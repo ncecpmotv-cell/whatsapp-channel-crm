@@ -3,7 +3,7 @@
 - **Status:** shipped
 - **Shipped in:** v4.20.0
 - **Roadmap:** R-40
-- **Files:** `docs/ACCESS.md`, `/etc/systemd/system/crm-tunnel.service` (على السيرفر)
+- **Files:** `docs/ACCESS.md`, `scripts/systemd/crm-tunnel.service`
 
 ## Why
 

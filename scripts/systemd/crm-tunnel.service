@@ -1,0 +1,17 @@
+# Forward the phone CRM to the server so any tailnet device can open it.
+# Install: sudo cp scripts/systemd/crm-tunnel.service /etc/systemd/system/
+#          sudo systemctl daemon-reload && sudo systemctl enable --now crm-tunnel
+# Publish:  sudo tailscale serve --bg --https=8445 http://127.0.0.1:8095
+[Unit]
+Description=Forward phone CRM (127.0.0.1:8085 via smartp) to 127.0.0.1:8095
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+ExecStart=/usr/bin/ssh -N -T -L 127.0.0.1:8095:127.0.0.1:8085 smartp -o ExitOnForwardFailure=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=3 -o BatchMode=yes
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
