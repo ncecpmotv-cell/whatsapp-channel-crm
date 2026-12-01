@@ -1041,6 +1041,15 @@ class CrmClient:
         if len(body) > 1024:
             issues.append({"code": "too_long", "severity": "warning",
                            "message": f"النص {len(body)} حرفًا — قد يُختصر في القناة"})
+        # A percentage without a link is the shape of a fabricated statistic: the owner's rule is
+        # "no measurement, no claim", and the first real run produced «٧٠٪» credited to
+        # «تقارير التحول الرقمي ٢٠٢٦» — a source that does not exist.
+        if body:
+            percent = re.search(r"[٠-٩0-9]+\s*[%٪]", body)
+            has_link = re.search(r"https?://", body) or "تقدير" in body
+            if percent and not has_link:
+                issues.append({"code": "unsourced_stat", "severity": "error",
+                               "message": "نسبة مئوية بلا رابط مصدر — أضف الرابط أو احذف الرقم"})
         if kind in self.MEDIA_EXTS and not post.get("media_path"):
             issues.append({"code": "media_missing", "severity": "error",
                            "message": f"منشور {kind} بلا ملف — أرفق الوسائط أولًا"})
