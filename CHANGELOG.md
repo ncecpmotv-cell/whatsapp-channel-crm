@@ -4,6 +4,29 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.23.0] — 2026-12-01
+
+### Added
+
+- **The channel now has a resolved visual identity.** Brand v6: name «قناة التحول غير الربحي»,
+  Tajawal display/body, image format `1080x1350`, and card roles (bg deep, title beige, accent gold,
+  footer sage).
+- **On-device card rendering** (`bridge/card.py`) with Pillow + Raqm and Tajawal shipped in the repo:
+  Arabic shapes correctly, no model call, no cloud, ~55 KB PNG. Two layouts: `quote` and `list`.
+- **`crm_create_visual_post`** (43rd tool): renders the card, creates an image draft, attaches the
+  file (dimensions recorded) and removes the temp file.
+- **`daily-mix` skill**: three items a day — a visual card, a short text with one or two emoji, and a
+  news/development link **with its source**. Emoji are banned inside card headlines.
+- MCP instructions now state the 3-item mix and the no-source-no-news rule.
+
+### Verified
+
+```
+brand v6 → Tajawal · 1080x1350 · templates [quote, list]
+render   → PNG 1080×1350 · 54 KB · Arabic joined correctly (visual check)
+tests    → 107 python · e2e 22/22 · ruff clean
+```
+
 ## [4.22.0] — 2026-12-01
 
 ### Added

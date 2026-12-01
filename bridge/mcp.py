@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 import uuid
 
@@ -28,6 +29,10 @@ INSTRUCTIONS = (
     "لخطة أسبوع: احفظها بـcrm_save_plan ثم اعرضها؛ لا تستدعِ crm_approve_plan إلا بعد موافقة صريحة. "
     "قبل أي جدولة: crm_lint_post، واختر الوقت بـcrm_best_slot. "
     "إذا أرسل المستخدم صورة أو فيديو: crm_attach_media(path=المسار المحلي). "
+    "للمحتوى المرئي استخدم crm_create_visual_post(title, body, kind) — يرسم بطاقة عربية "
+    "بهوية القناة على الجوال بلا نموذج ولا تكلفة، وتُنشأ مسودة مع الصورة. "
+    "المحتوى اليومي ٣ مواد متنوعة: بطاقة مرئية + نص قصير مع إيموجي + رابط/خبر تطويري بمصدره. "
+    "الروابط والأخبار تُؤخذ من tools.web أو crm_radar_scan مع ذكر المصدر — لا تخترع خبرًا. "
     "أنشئ مسودة بـ crm_create_channel_post ثم اقترح وقتًا بـ content_schedule — "
     "النشر النهائي قرار بشري من الواجهة."
 )
@@ -366,6 +371,22 @@ TOOLS = [
                 "at": {"type": "string", "description": "optional 'YYYY-MM-DD HH:MM'"},
             },
             "required": ["post_id", "path"],
+        },
+    },
+    {
+        "name": "crm_create_visual_post",
+        "description": "Create a draft with an on-brand Arabic card image rendered on the phone: "
+                       "title + short body, palette and fonts from crm_get_brand. No model call, "
+                       "no cloud. Use it for the daily visual item; the post stays a draft.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "headline, 6-14 words"},
+                "body": {"type": "string", "description": "2-4 short lines (optional)"},
+                "kind": {"type": "string", "enum": ["quote", "list"], "default": "quote"},
+                "channelJid": {"type": "string"},
+            },
+            "required": ["title"],
         },
     },
     {
@@ -852,6 +873,35 @@ class McpServer:
             raise McpError(-32602, "post_id and path are required")
         return self.crm.attach_media(args["post_id"], args["path"],
                                      kind=args.get("kind"), at=args.get("at"))
+
+    def _tool_crm_create_visual_post(self, args: dict) -> dict:
+        import card as card_mod
+
+        title = (args.get("title") or "").strip()
+        if not title:
+            raise McpError(-32602, "title is required")
+        brand = self.crm.get_brand()
+        rendered = card_mod.render(title, args.get("body") or "",
+                                   kind=args.get("kind") or "quote", brand=brand)
+        channel = (args.get("channelJid") or self.crm.default_channel()
+                   or ((self.cfg.newsletter_jids or ("",))[0] if self.cfg else ""))
+        post = self.crm.create_channel_post({
+            "channel_jid": channel,
+            "title": title,
+            "body": args.get("body") or "",
+            "status": "draft",
+            "media_type": "image",
+            "meta": json.dumps({"card": rendered, "visual_brief":
+                                self.crm.visual_spec("image", title)}, ensure_ascii=False),
+            "created_by": "agent",
+        })
+        attached = self.crm.attach_media(post["id"], rendered["path"], kind="image")
+        try:
+            os.remove(rendered["path"])
+        except OSError:
+            pass
+        return {"post_id": post["id"], "status": attached.get("status", "draft"),
+                "media_path": attached.get("media_path"), "card": rendered}
 
     def _tool_crm_lint_post(self, args: dict) -> dict:
         return self.crm.lint_post(args.get("post_id") or "")

@@ -103,6 +103,7 @@ types and proposed times, all in `draft`.
 | R-40 | Remote UI access across two tailnets (SSH tunnel + serve) | v4.20.0 | [0031](docs/features/0031-remote-access-tunnel.md) |
 | R-41 | Settings page for the agent's model (FreeRide ↔ Direct) | v4.21.0 | [0032](docs/features/0032-settings-model-switch.md) |
 | R-42 | Agent persona files for the nonprofit-AI channel | v4.22.0 | [0033](docs/features/0033-agent-persona-nonprofit-ai.md) |
+| R-43 | Visual identity on-device + daily 3-item mix | v4.23.0 | [0034](docs/features/0034-visual-identity-and-daily-mix.md) |
 
 ---
 
