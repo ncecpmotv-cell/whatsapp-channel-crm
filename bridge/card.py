@@ -151,18 +151,20 @@ def render(title: str, body: str = "", kind: str = "quote", brand: dict | None =
     body_block = body_step * len(body_items)
     total = title_block + divider_block + body_block
     # Centre inside the area above the footer so a short body cannot leave a dead band.
-    area_top, area_bottom = 230, height - 230
+    area_top, area_bottom = 230, height - 200
     top = max(area_top, area_top + int((area_bottom - area_top - total) / 2))
 
     y = top
+    # Right-aligned title: a two-line centred title reads as off-centre in Arabic, and right
+    # alignment matches the header, the bullets and the reading direction.
     for index, line in enumerate(lines):
-        draw.text((width // 2, y + index * title_line_h + title_line_h // 2), line,
-                  font=title_font, fill=colors["beige"], anchor="mm",
+        draw.text((width - MARGIN, y + index * title_line_h + title_line_h // 2), line,
+                  font=title_font, fill=colors["beige"], anchor="ra",
                   direction="rtl", language="ar")
     y += title_block
 
     if body_items:
-        draw.rectangle([width // 2 - 70, y + 20, width // 2 + 70, y + 26], fill=colors["gold"])
+        draw.rectangle([width - MARGIN - 140, y + 20, width - MARGIN, y + 26], fill=colors["gold"])
         y += 60 + 44
         for item in body_items:
             if kind == "list":
@@ -175,7 +177,7 @@ def render(title: str, body: str = "", kind: str = "quote", brand: dict | None =
                           fill=colors["beige"], anchor="mm", direction="rtl", language="ar")
             y += body_step
 
-    footer_font = ImageFont.truetype(regular_path, 32)
+    footer_font = ImageFont.truetype(regular_path, 34)
     footer = ((brand or {}).get("tagline") or "").strip() or "تحوّل إدارة المنظمات غير الربحية بالذكاء الاصطناعي"
     draw.rectangle([width // 2 - 40, height - 132, width // 2 + 40, height - 127],
                    fill=colors["gold"])
