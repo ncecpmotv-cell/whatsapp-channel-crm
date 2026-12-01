@@ -4,6 +4,36 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.22.0] — 2026-12-01
+
+### Added
+
+- **Agent persona for the nonprofit-AI channel.** `picoclaw/workspace/` now carries
+  `IDENTITY.md`, `SOUL.md`, `USER.md`, `AGENTS.md`, `HEARTBEAT.md` and
+  `memory/nonprofit-ai.md`; the runbook fixes the scope (readiness, sub-agents, operating cost,
+  governance, impact/donors, enablement), the six columns, the audience slices, the tool order
+  (brief → angles/search → best_slot → draft → lint → visual_brief → post_pack), the writing limits
+  and the human approval gate. Drafts only — never schedule, approve or publish.
+- **`nonprofit-ai-desk` skill**: 23 ready angles, format recipes, a quality gate and the daily
+  summary format.
+- **`daily-content` cron** at 10:00 local (+03): create 1–3 drafts, lint them, summarise.
+- `scripts/phone-update.sh` refreshes `~/pico/workspace` (persona + memory) and leaves
+  `workspace/state` untouched.
+
+### Verified on the device
+
+```
+skills list → nonprofit-ai-desk
+"من أنت؟"   → «وكيل قناة تحوّل المنظمات غير الربحية… الجاهزية والتكلفة والحوكمة والأثر»
+daily run   → draft «أتمتة تقارير المانحين: من ساعات إلى دقائق» · 245 chars · lint ok
+cron list   → daily-content · 0 10 * * * · next 2026-12-02 10:00
+```
+
+### Known
+
+- The GitHub push is blocked by credentials (403, the active gh account lacks access to the repo);
+  the files are on the device and committed locally.
+
 ## [4.21.0] — 2026-12-01
 
 ### Added
