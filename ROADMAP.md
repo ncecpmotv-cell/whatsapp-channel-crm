@@ -99,6 +99,7 @@ types and proposed times, all in `draft`.
 | R-36 | Orchestration layer + strategy skills + capabilities page | v4.16.0 | [0027](docs/features/0027-orchestration-layer.md) |
 | R-37 | Two free models with a one-command fallback + token knobs | v4.17.0 | [0028](docs/features/0028-free-models-and-fallback.md) |
 | R-38 | Automatic model failover (no gateway) + FreeRide evaluation | v4.18.0 | [0029](docs/features/0029-model-failover.md) |
+| R-39 | FreeRide gateway on the phone under runit (proot Debian) | v4.19.0 | [0030](docs/features/0030-freeride-on-the-phone.md) |
 
 ---
 

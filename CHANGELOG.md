@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.19.0] — 2026-11-29
+
+### Added
+
+- **FreeRide gateway runs on the phone**: `pip` was unblocked by upgrading `libexpat` 2.8.2 → 2.11.0;
+  `pydantic-core` cannot build on Android, so the gateway lives in **Debian under proot-distro** and
+  is supervised by runit (`$PREFIX/var/service/freeride`).
+- Keys stay inside the rootfs (`.freeride/.env`, 0600), telemetry off.
+- PicoClaw model order: `freeride` (gateway, `gemma4:31b`) → `default` (Ollama direct) →
+  `fallback` (OpenRouter direct); `modelwatch` probes the gateway every 30 minutes for free.
+
+### Measured
+
+- 18 models with two keys · `gemma4:31b` tool call 1.2 s · full agent turn 7.5 s · stack RSS 68 MB.
+- OpenRouter free cools after ~50 requests/day; the gateway then routes to Ollama Cloud.
+
 ## [4.18.0] — 2026-11-28
 
 ### Added

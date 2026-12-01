@@ -56,6 +56,7 @@ start_all() {
   sv up crm 2>/dev/null
   wait_http http://127.0.0.1:8085/health 20 || say "crm did not answer /health"
   sv up picoclaw 2>/dev/null
+  sv up freeride 2>/dev/null   # free-model gateway (proot debian), failover layer
   sleep 2
 }
 
@@ -73,11 +74,11 @@ case "${1:-start}" in
     ;;
   stop)
     say "stopping the stack (ssh and the tunnel stay up)"
-    for s in picoclaw crm gowa; do sv down "$s" 2>/dev/null; done
+    for s in picoclaw freeride crm gowa; do sv down "$s" 2>/dev/null; done
     line $STACK
     ;;
   restart)
-    for s in picoclaw crm gowa; do sv down "$s" 2>/dev/null; done
+    for s in picoclaw freeride crm gowa; do sv down "$s" 2>/dev/null; done
     sleep 2
     start_all
     line $STACK
