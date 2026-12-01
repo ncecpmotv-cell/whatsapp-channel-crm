@@ -19,6 +19,7 @@ The documentation is the contract of this repository: **every behaviour has a pa
 | Where each feature should run (phone / Cloudflare / Convex) | [`CLOUD-PLACEMENT.md`](CLOUD-PLACEMENT.md) |
 | **قاعدة التكلفة**: لا طبقة مدفوعة، سقوف صارمة لكل ميزة سحابية | [`COST-GUARDRAILS.md`](COST-GUARDRAILS.md) |
 | Deploy and wire the edge tools | [`EDGE-MCP.md`](EDGE-MCP.md) |
+| Open the CRM UI from the phone or the laptop | [`ACCESS.md`](ACCESS.md) |
 | Install from zero, step by step | [`SETUP-FROM-ZERO.md`](SETUP-FROM-ZERO.md) |
 | Start/stop the phone stack | [`phone-start.sh`](../scripts/phone-start.sh) · [0006](features/0006-phone-start-script.md) |
 | Where it runs and why | [0007 — the stack on the phone](features/0007-stack-on-the-phone.md) |

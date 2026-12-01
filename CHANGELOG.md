@@ -4,6 +4,30 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.20.0] — 2026-12-01
+
+### Added
+
+- **Remote UI access that survives the tailnet split.** The phone (`tail16a0c8`) and the server
+  (`tail89e761`) sit on different tailnets, so `smartp.tail16a0c8.ts.net` never resolved from the
+  server or the laptop. `crm-tunnel.service` forwards `127.0.0.1:8095 → smartp:8085` through the
+  phone's `rtunnel` (built on the server's public IP, independent of Tailscale), and
+  `tailscale serve --https=8445` publishes it inside the server's tailnet.
+- `docs/ACCESS.md` — the two supported paths, the full request chain, and verification commands.
+- `~/open.sh` on the phone: copies `BRIDGE_TOKEN` to the clipboard and opens `/ui`.
+
+### Fixed
+
+- **Model failover needed two strikes** (4.19.1): a proot gateway takes ~20 s to boot, so one probe
+  during start-up no longer causes a switch-and-switch-back pair of notifications on every reboot.
+- **One owner for port 11343** (4.19.1): a manual proot process from an earlier shell held the port
+  while the runit unit looped in `down`; the unit is now the only owner.
+
+### Notes
+
+- A reverse forward from the phone (`ssh -R`) was rejected by sshd (`remote port forwarding failed`)
+  on every port tried; that unit was removed in favour of the server-side `-L` tunnel.
+
 ## [4.19.0] — 2026-11-29
 
 ### Added
