@@ -44,7 +44,18 @@ class ModelWatchTest(unittest.TestCase):
         self.assertFalse(healthy)
         self.assertTrue(reason)
 
-    def test_switch_to_fallback_when_primary_is_down(self):
+    def test_one_failed_probe_does_not_switch(self):
+        with mock.patch.object(modelwatch, "read_models", return_value=self.models), \
+             mock.patch.object(modelwatch, "probe", return_value=(False, "HTTP 503")), \
+             mock.patch.object(modelwatch, "current_model", return_value="default"), \
+             mock.patch.object(modelwatch, "switch") as sw:
+            state = modelwatch.check(self.crm, self.cfg)
+        self.assertIsNone(state["switched"])
+        self.assertEqual(state["streak"], 1)
+        sw.assert_not_called()
+
+    def test_two_failures_switch_to_fallback(self):
+        self.store.set_meta("model_fail_streak", "1")
         with mock.patch.object(modelwatch, "read_models", return_value=self.models), \
              mock.patch.object(modelwatch, "probe", return_value=(False, "HTTP 429")), \
              mock.patch.object(modelwatch, "current_model", return_value="default"), \

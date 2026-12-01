@@ -111,8 +111,13 @@ def check(crm, cfg, home: str = "") -> dict:
 
     healthy, reason = probe(primary)
     active = current_model(home)
+    # Two strikes: proot gateways take ~20s to boot, and one probe during startup must not cause
+    # a switch-and-switch-back pair of notifications every reboot.
+    streak = int(crm.store.get_meta("model_fail_streak") or 0)
+    streak = 0 if healthy else streak + 1
+    crm.store.set_meta("model_fail_streak", str(streak))
     switched = None
-    if not healthy and fallback and active != fallback["name"]:
+    if not healthy and streak >= 2 and fallback and active != fallback["name"]:
         ok, output = switch(fallback["name"], home)
         switched = {"to": fallback["name"], "ok": ok, "output": output}
         crm.notify("model", "تحويل إلى النموذج البديل",
@@ -125,7 +130,7 @@ def check(crm, cfg, home: str = "") -> dict:
 
     state = {"ok": True, "primary": primary["name"], "active": current_model(home),
              "healthy": healthy, "reason": reason, "fallback": (fallback or {}).get("name"),
-             "switched": switched, "at": int(time.time())}
+             "streak": streak, "switched": switched, "at": int(time.time())}
     crm.store.set_meta("model_health", json.dumps(state, ensure_ascii=False))
     return state
 
