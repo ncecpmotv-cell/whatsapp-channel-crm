@@ -37,6 +37,13 @@ crm_create_visual_post   → مسودة + media_path + width/height
 107 اختبارًا · e2e 22/22 · ruff نظيف
 ```
 
+## The guard the first run proved necessary
+
+أول تشغيل حقيقي أنتج خبرًا بنسبة «٧٠٪» منسوبة إلى «تقارير التحول الرقمي ٢٠٢٦» — مصدر غير موجود.
+أُضيف إلى `lint_post` فحص **`unsourced_stat`** (خطأ): أي «٪» في النص بلا رابط مصدر وبلا كلمة «تقدير»
+يرفضه الفحص، والوكيل مُلزم بإصلاحه قبل التسليم. وأُضيف إلى ذاكرة الوكيل مصدر موثّق واحد
+(2025 AI for Humanity Report) ليستند إليه بدل الاختلاق.
+
 ## Limits
 
 - الرسم يحتاج Pillow+Raqm على الجهاز (`pkg install python-pillow`)؛ إن غابا تُرجع الأداة خطأً واضحًا.

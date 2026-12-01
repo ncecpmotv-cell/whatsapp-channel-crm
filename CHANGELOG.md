@@ -24,8 +24,13 @@ All notable changes to this project are documented here. The format follows
 ```
 brand v6 → Tajawal · 1080x1350 · templates [quote, list]
 render   → PNG 1080×1350 · 54 KB · Arabic joined correctly (visual check)
-tests    → 107 python · e2e 22/22 · ruff clean
+tests    → 110 python · e2e 22/22 · ruff clean
 ```
+
+### Notes
+
+- `lint_post` now rejects a percentage with no source link (`unsourced_stat`): the first real run
+  credited «٧٠٪» to «تقارير التحول الرقمي ٢٠٢٦», a source that does not exist.
 
 ## [4.22.0] — 2026-12-01
 
