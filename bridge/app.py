@@ -495,6 +495,26 @@ class Handler(BaseHTTPRequestHandler):
             caps = orchestrator.capabilities(crm, getattr(self.bridge.cfg, "picoclaw_home", ""),
                                              tools_count=len(MCP_TOOLS))
             return self._send_html(200, ui.capabilities_page(caps))
+        if path == "/ui/settings":
+            import settings as settings_mod
+            home = getattr(self.bridge.cfg, "picoclaw_home", "")
+            probe_raw = crm.store.get_meta("model_probe") or ""
+            health_raw = crm.store.get_meta("model_health") or ""
+            try:
+                probe = (json.loads(probe_raw) or {}).get("rows") if probe_raw else None
+            except ValueError:
+                probe = None
+            try:
+                health = json.loads(health_raw) if health_raw else {}
+            except ValueError:
+                health = {}
+            notice = {"switched": f"تم التفعيل: {(query.get('to') or [''])[0]} — أُعيد تشغيل الوكيل.",
+                      "invalid": "اسم نموذج غير معروف.",
+                      "probed": "انتهى الفحص.",
+                      "failed": "تعذّر التبديل — راجع سجل الوكيل."}.get(
+                          (query.get("ok") or [""])[0], "")
+            return self._send_html(200, ui.settings_page(
+                settings_mod.options(home), probe, health, notice))
         if path == "/ui/radar":
             last = crm.store.get_meta("last_radar_scan") or ""
             notice = (query.get("ok") or [""])[0]
@@ -897,6 +917,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self._redirect("/ui/brand?ok=nothing")
             crm.set_brand(patch_data)
             return self._redirect("/ui/brand?ok=saved")
+        if path == "/ui/settings/switch":
+            import settings as settings_mod
+            result = settings_mod.switch(form.get("name", ""),
+                                         getattr(self.bridge.cfg, "picoclaw_home", ""))
+            if result.get("ok"):
+                crm.notify("model", "تغيير النموذج",
+                           f"النموذج النشط الآن {result.get('to')}"
+                           f"{' (أُعيد تشغيل الوكيل)' if result.get('restarted') else ''}",
+                           "/ui/settings")
+                return self._redirect(f"/ui/settings?ok=switched&to={result.get('to')}")
+            code = "invalid" if result.get("error") == "unknown_model" else "failed"
+            return self._redirect(f"/ui/settings?ok={code}")
+        if path == "/ui/settings/probe":
+            import settings as settings_mod
+            rows = settings_mod.probe_all(getattr(self.bridge.cfg, "picoclaw_home", ""))
+            crm.store.set_meta("model_probe", json.dumps({"at": int(time.time()), "rows": rows},
+                                                         ensure_ascii=False))
+            return self._redirect("/ui/settings?ok=probed")
         if path == "/ui/radar/scan":
             from radar import scan as radar_scan
             try:

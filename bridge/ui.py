@@ -387,7 +387,7 @@ def page(title: str, body: str, active: str = "") -> bytes:
   <div class="bar" style="width:45%"></div><div class="card-s"></div><div class="card-s"></div><div class="card-s"></div>
   <div class="bar" style="width:65%"></div><div class="bar" style="width:35%"></div>
 </div>
-<header class="top"><span class="brand">CRM · قناة واتساب</span>{head_act}{bell}<nav>{links}</nav></header>
+<header class="top"><span class="brand">CRM · قناة واتساب</span>{head_act}<a class="bell" href="/ui/settings" aria-label="الإعدادات">⚙</a>{bell}<nav>{links}</nav></header>
 <main class="container">{body}</main>
 <script src="/static/app.js?v={js_version()}" defer></script></body></html>"""
     if _CSRF:
@@ -1313,3 +1313,81 @@ def notifications_page(items: list[dict]) -> bytes:
 {rows}
 """
     return page("الإشعارات", body_html, "")
+
+# --------------------------------------------------------------------- settings
+def settings_page(models: list[dict], probe: list[dict] | None = None,
+                  health: dict | None = None, notice: str = "") -> bytes:
+    """Model switch: the owner moves the agent between FreeRide and a direct provider."""
+    active = next((m for m in models if m.get("active")), None)
+    active_label = (active or {}).get("label") or "—"
+    active_model = (active or {}).get("model") or "—"
+    probe = probe or []
+    health = health or {}
+
+    checked = " checked" if not active else ""
+    rows = ""
+    for item in models:
+        is_active = bool(item.get("active"))
+        rows += f"""
+<label class="row" style="gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)">
+  <input type="radio" name="name" value="{esc(item['name'])}" style="margin-top:4px;min-width:22px;height:22px"
+         {'checked' if is_active else checked}>
+  <span class="stack" style="flex:1;gap:2px">
+    <span><b>{esc(item.get('label') or item['name'])}</b>
+      <span class="badge {'scheduled' if is_active else 'draft'}">{'النشط' if is_active else 'متاح'}</span></span>
+    <span class="muted">{esc(item.get('desc') or '')}</span>
+    <span class="muted"><code dir="ltr">{esc(item.get('model') or '')}</code> · <code dir="ltr">{esc(item.get('host') or '')}</code></span>
+  </span>
+</label>"""
+
+    probe_rows = "".join(
+        f'<div class="row"><span>{esc(row.get("label") or row.get("name") or "")}</span>'
+        f'<span class="badge {"scheduled" if row.get("healthy") else "failed"}">'
+        f'{"سليم" if row.get("healthy") else "متعطل"}</span>'
+        f'<span class="muted">{esc(row.get("reason") or "")}</span></div>'
+        for row in probe)
+
+    health_line = ""
+    if health:
+        health_line = (f"آخر فحص: {'سليم' if health.get('healthy') else 'متعطل'} · "
+                       f"النشط {health.get('active') or '—'} · السبب {health.get('reason') or '—'}"
+                       f" · {fmt_ts(health.get('at'))}")
+    else:
+        health_line = "لم يُفحص بعد — modelwatch يفحص الأساسي كل ٣٠ دقيقة بلا توكنات."
+
+    body = f"""
+<h1>الإعدادات</h1>
+<p class="muted">النموذج الذي يعمل عليه الوكيل. التبديل يكتب الإعداد ثم يعيد تشغيل PicoClaw —
+الجلسة الجارية تنقطع لثوانٍ، والمحتوى المنشور لا يتأثر.</p>
+{f'<div class="card" style="border-color:#C5A059"><b>{esc(notice)}</b></div>' if notice else ''}
+<div class="grid">
+  <div class="stat"><b>{esc(active_label)}</b><span>النموذج النشط</span></div>
+  <div class="stat"><b dir="ltr">{esc(active_model)}</b><span>المعرّف</span></div>
+  <div class="stat"><b>{esc(len(models))}</b><span>خيارات</span></div>
+</div>
+
+<h2>النموذج</h2>
+<form method="post" action="/ui/settings/switch">
+  <div class="card">{rows or '<p class="muted">لا نماذج مهيأة.</p>'}</div>
+  <div class="row" style="margin:12px 0"><button>تفعيل المحدد</button>
+    <a class="chip" href="/ui/capabilities">القدرات</a></div>
+</form>
+
+<h2>فحص الاتصال</h2>
+<div class="card">
+  {probe_rows or '<p class="muted">لا نتائج فحص بعد.</p>'}
+  <p class="muted">{esc(health_line)}</p>
+  <form method="post" action="/ui/settings/probe"><button class="ghost">افحص الآن</button></form>
+</div>
+
+<h2>ما تعرفه</h2>
+<div class="card">
+  <ul>
+    <li><b>FreeRide</b> بوابة محلية على <code dir="ltr">127.0.0.1:11343</code> تعمل داخل proot؛ تتنقّل
+      بين مزوّدين مجانيين عند نفاد الحصة. ترى النصوص المارّة عبرها.</li>
+    <li><b>Direct</b> يتصل بـOllama Cloud مباشرة: طبقة أقل وزمن أقل، وبديل تلقائي إن سقطت البوابة.</li>
+    <li>عند فشل الأساسي فشلين متتاليين يحوّل <code>modelwatch</code> تلقائيًا ويعيد الرجوع عند التعافي.</li>
+  </ul>
+</div>
+"""
+    return page("الإعدادات", body, "")

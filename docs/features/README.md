@@ -37,6 +37,7 @@ how it works, how it was verified, and what it refuses to do. The template is
 | [0029](0029-model-failover.md) | Model failover watcher + FreeRide evaluation | shipped | R-38 |
 | [0030](0030-freeride-on-the-phone.md) | FreeRide gateway on the phone (proot Debian) | shipped | R-39 |
 | [0031](0031-remote-access-tunnel.md) | Remote access: SSH tunnel + tailscale serve (no tailnet merge) | shipped | R-40 |
+| [0032](0032-settings-model-switch.md) | Settings page: switch the agent between FreeRide and Direct | shipped | R-41 |
 
 ## Adding one
 

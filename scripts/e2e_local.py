@@ -140,7 +140,8 @@ def main() -> int:
         csrf = match.group(1).decode() if match else ""
         check("UI forms carry a csrf token", bool(csrf), str(status))
         for path, needle in (("/ui", "لوحة القيادة"), ("/ui/content", "المحتوى"),
-                             ("/ui/contacts", "العملاء"), ("/ui/metrics", "القياسات")):
+                             ("/ui/contacts", "العملاء"), ("/ui/metrics", "القياسات"),
+                             ("/ui/settings", "الإعدادات")):
             status, body, _ = http("GET", path, headers={"Authorization": auth})
             check(f"UI {path} renders", status == 200 and needle.encode() in body,
                   f"{status} {len(body)}b")

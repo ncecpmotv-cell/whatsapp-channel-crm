@@ -101,6 +101,7 @@ types and proposed times, all in `draft`.
 | R-38 | Automatic model failover (no gateway) + FreeRide evaluation | v4.18.0 | [0029](docs/features/0029-model-failover.md) |
 | R-39 | FreeRide gateway on the phone under runit (proot Debian) | v4.19.0 | [0030](docs/features/0030-freeride-on-the-phone.md) |
 | R-40 | Remote UI access across two tailnets (SSH tunnel + serve) | v4.20.0 | [0031](docs/features/0031-remote-access-tunnel.md) |
+| R-41 | Settings page for the agent's model (FreeRide ↔ Direct) | v4.21.0 | [0032](docs/features/0032-settings-model-switch.md) |
 
 ---
 

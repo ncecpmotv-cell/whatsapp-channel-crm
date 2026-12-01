@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.21.0] — 2026-12-01
+
+### Added
+
+- **`/ui/settings` — switch the agent's model from the phone.** Rows for `freeride` (local gateway),
+  `default` (Direct, Ollama Cloud) and `fallback` (OpenRouter) with the active one marked, its model
+  id and host, a one-tap switch, and a token-free connectivity probe per option.
+  The switch runs the same CLI the agent uses (`picoclaw model <name>`), restarts the `picoclaw`
+  unit so the running gateway picks it up, then reads `agents.defaults.model_name` back — success
+  means the value changed, not that the CLI exited 0. Unknown names are rejected before any call.
+- Gear entry point in the header, and a notification when the model changes.
+- `bridge/tests/test_settings.py` (5 tests) and an e2e check that the page renders.
+
+### Notes
+
+- No MCP tool for switching on purpose: an agent that restarts its own gateway mid-turn loses the
+  reply.
+
 ## [4.20.0] — 2026-12-01
 
 ### Added
