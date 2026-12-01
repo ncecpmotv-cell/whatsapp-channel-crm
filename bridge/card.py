@@ -2,6 +2,12 @@
 
 The agent writes a title and a short body; this module lays them out with the channel's own
 palette and an Arabic font. Pillow with Raqm shapes Arabic correctly, so no reshaper is needed.
+
+Layout rules learned from a real card review:
+- the text block is centred as a whole (a short body used to leave a dead half-screen),
+- `list` items get one gold bullet drawn by the renderer and are never double-prefixed by the
+  caller, and an over-long item shrinks before it wraps,
+- the footer uses a light sage: the palette sage is invisible on the deep background.
 """
 from __future__ import annotations
 
@@ -12,6 +18,7 @@ WIDTH, HEIGHT = 1080, 1350
 MARGIN = 96
 
 DEFAULTS = {"deep": "#2A3A31", "sage": "#3E4D42", "gold": "#C5A059", "beige": "#F5F1E9"}
+FOOTER_COLOR = "#D8E2DA"  # pale sage: readable on deep without shouting
 
 
 def _rgb(value: str, fallback: str) -> tuple[int, int, int]:
@@ -75,6 +82,16 @@ def _title_size(text: str) -> int:
     return 50
 
 
+def _items(body: str) -> list[str]:
+    """List bodies arrive as lines; strip whatever bullet the caller added."""
+    out = []
+    for line in (body or "").split("\n"):
+        clean = line.strip().lstrip("•-—–*").strip()
+        if clean:
+            out.append(clean)
+    return out
+
+
 def render(title: str, body: str = "", kind: str = "quote", brand: dict | None = None,
            out_dir: str | None = None, width: int = WIDTH, height: int = HEIGHT) -> dict:
     """Render one card and return its path and size. Raises RuntimeError when Pillow is absent."""
@@ -87,17 +104,15 @@ def render(title: str, body: str = "", kind: str = "quote", brand: dict | None =
     image = Image.new("RGB", (width, height), colors["deep"])
     draw = ImageDraw.Draw(image)
 
-    # A quiet sage band at the bottom keeps the card from reading as a blank rectangle.
     draw.rectangle([0, height - 12, width, height], fill=colors["sage"])
 
-    # Header: channel name (right) over a short gold rule.
     name = ((brand or {}).get("name") or "قناة التحول غير الربحي").strip()
     header_font = ImageFont.truetype(regular_path, 34)
     draw.text((width - MARGIN, 96), name, font=header_font, fill=colors["gold"],
               anchor="ra", direction="rtl", language="ar")
     draw.rectangle([width - MARGIN - 120, 146, width - MARGIN, 151], fill=colors["gold"])
 
-    # Title: the only thing that must survive a thumbnail.
+    # --- title
     title = (title or "").strip()
     size = _title_size(title)
     title_font = ImageFont.truetype(bold_path, size)
@@ -106,41 +121,66 @@ def render(title: str, body: str = "", kind: str = "quote", brand: dict | None =
         size -= 6
         title_font = ImageFont.truetype(bold_path, size)
         lines = _wrap(draw, title, title_font, width - 2 * MARGIN)
-    line_height = int(size * 1.35)
-    block_height = line_height * len(lines)
-    title_top = int(height * 0.30)
+    title_line_h = int(size * 1.35)
+
+    # --- body
+    body_font = None
+    body_items: list[str] = []
+    body_step = 0
+    if (body or "").strip():
+        if kind == "list":
+            body_size = 44
+            body_font = ImageFont.truetype(regular_path, body_size)
+            body_items = _items(body)
+            widest = max((draw.textlength(item, font=body_font, direction="rtl", language="ar")
+                          for item in body_items), default=0)
+            limit = width - 2 * MARGIN - 44
+            while widest > limit and body_size > 32:
+                body_size -= 2
+                body_font = ImageFont.truetype(regular_path, body_size)
+                widest = max((draw.textlength(item, font=body_font, direction="rtl",
+                                              language="ar") for item in body_items), default=0)
+            body_step = int(body_size * 1.55)
+        else:
+            body_font = ImageFont.truetype(regular_path, 42)
+            body_items = _wrap(draw, body, body_font, width - 2 * MARGIN)[:6]
+            body_step = 66
+
+    title_block = title_line_h * max(1, len(lines))
+    divider_block = 60 + 60 if body_items else 0          # rule + its breathing room
+    body_block = body_step * len(body_items)
+    total = title_block + divider_block + body_block
+    # Centre inside the area above the footer so a short body cannot leave a dead band.
+    area_top, area_bottom = 230, height - 230
+    top = max(area_top, area_top + int((area_bottom - area_top - total) / 2))
+
+    y = top
     for index, line in enumerate(lines):
-        draw.text((width // 2, title_top + index * line_height + line_height // 2), line,
+        draw.text((width // 2, y + index * title_line_h + title_line_h // 2), line,
                   font=title_font, fill=colors["beige"], anchor="mm",
                   direction="rtl", language="ar")
+    y += title_block
 
-    cursor = title_top + block_height + 60
+    if body_items:
+        draw.rectangle([width // 2 - 70, y + 20, width // 2 + 70, y + 26], fill=colors["gold"])
+        y += 60 + 44
+        for item in body_items:
+            if kind == "list":
+                draw.ellipse([width - MARGIN - 8, y + body_step // 2 - 8,
+                              width - MARGIN + 8, y + body_step // 2 + 8], fill=colors["gold"])
+                draw.text((width - MARGIN - 34, y), item, font=body_font,
+                          fill=colors["beige"], anchor="ra", direction="rtl", language="ar")
+            else:
+                draw.text((width // 2, y + body_step // 2), item, font=body_font,
+                          fill=colors["beige"], anchor="mm", direction="rtl", language="ar")
+            y += body_step
 
-    body_lines: list[str] = []
-    if (body or "").strip():
-        draw.rectangle([width // 2 - 70, cursor, width // 2 + 70, cursor + 6], fill=colors["gold"])
-        cursor += 60
-        body_font = ImageFont.truetype(regular_path, 40 if kind != "list" else 44)
-        body_lines = _wrap(draw, body, body_font, width - 2 * MARGIN)
-        while len(body_lines) > 7 and cursor + len(body_lines) * 62 > height - 220:
-            break
-        step = 62
-        for index, line in enumerate(body_lines):
-            y = cursor + index * step
-            if y > height - 190:
-                break
-            prefix = "•  " if kind == "list" else ""
-            draw.text((width // 2, y), f"{prefix}{line}", font=body_font,
-                      fill=colors["beige"], anchor="ma", direction="rtl", language="ar")
-        cursor += min(len(body_lines), 7) * step
-
-    # Footer: the promise, small and quiet.
-    footer_font = ImageFont.truetype(regular_path, 28)
+    footer_font = ImageFont.truetype(regular_path, 32)
     footer = ((brand or {}).get("tagline") or "").strip() or "تحوّل إدارة المنظمات غير الربحية بالذكاء الاصطناعي"
-    draw.text((width // 2, height - 78), footer, font=footer_font, fill=colors["sage"],
-              anchor="mm", direction="rtl", language="ar")
-    draw.rectangle([width // 2 - 40, height - 130, width // 2 + 40, height - 125],
+    draw.rectangle([width // 2 - 40, height - 132, width // 2 + 40, height - 127],
                    fill=colors["gold"])
+    draw.text((width // 2, height - 84), footer, font=footer_font, fill=FOOTER_COLOR,
+              anchor="mm", direction="rtl", language="ar")
 
     target_dir = os.path.expanduser(out_dir or "~/crm/var/cards")
     os.makedirs(target_dir, exist_ok=True)
