@@ -61,6 +61,14 @@ if [ -n "${PREFIX:-}" ] && [ -d "$PREFIX/var/service/crm" ]; then
     cp -R "$ROOT/picoclaw/skills/." "$HOME/pico/workspace/skills/" 2>/dev/null || true
     say "skills refreshed in ~/pico/skills and ~/pico/workspace/skills"
   fi
+  # Agent persona: identity, voice, owner context, runbook, heartbeat and domain memory.
+  # Never touch workspace/state (PicoClaw's runtime store).
+  if [ -d "$ROOT/picoclaw/workspace" ] && [ -d "$HOME/pico" ]; then
+    mkdir -p "$HOME/pico/workspace/memory"
+    cp "$ROOT"/picoclaw/workspace/*.md "$HOME/pico/workspace/" 2>/dev/null || true
+    cp -R "$ROOT/picoclaw/workspace/memory/." "$HOME/pico/workspace/memory/" 2>/dev/null || true
+    say "agent persona refreshed in ~/pico/workspace"
+  fi
   if [ "$RESTART" = 1 ]; then
     say "restarting crm"
     SVDIR="$PREFIX/var/service" sv restart crm
