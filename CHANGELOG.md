@@ -4,6 +4,31 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.23.1] — 2026-12-03
+
+### Fixed
+
+- **A placeholder channel JID can no longer reach GOWA.** `wa_send` was advertised with the
+  example `1203630...@newsletter`; the agent copied it literally and GOWA answered
+  `500 invalid JID: unexpected number of dots`. `bridge/jids.py` now accepts only
+  `<digits>@newsletter` (or a real phone/chat JID) at every MCP and publish boundary, and the
+  refusal **names the configured channel JID** so the agent corrects itself in one step.
+- **The channel JID is discoverable.** `channel_info` returned `profile: null` because it
+  queried a non-existent `jid` column; it now resolves the configured channel and returns
+  `jid`. `crm_create_channel_post` defaults to that channel instead of requiring the agent to
+  invent one.
+- **Malformed addresses fail permanently.** A bad stored JID is marked `failed` with an Arabic
+  reason before any network call, instead of burning all five outbox retries.
+
+### Verified
+
+```
+tests      → 126 python tests, OK (8 new for JIDs + guard + classification)
+check_docs → OK
+device     → pending: smartp offline (reverse tunnel + tailnet both down)
+```
+
+
 ## [4.23.0] — 2026-12-01
 
 ### Added

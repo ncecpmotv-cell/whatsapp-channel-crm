@@ -14,12 +14,18 @@ from mcp import McpServer
 from store import Store
 
 
+class FakeCfg:
+    newsletter_jids = ("120363409750144525@newsletter",)
+
+
 class McpTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.store = Store(os.path.join(self.tmp, "t.db"))
         self.crm = CrmClient(self.store)
-        self.server = McpServer(self.crm, FakeGowa(), self.store, None, can_publish=False)
+        self.gowa = FakeGowa()
+        self.server = McpServer(self.crm, self.gowa, self.store, None, can_publish=False,
+                                cfg=FakeCfg())
 
     def tearDown(self):
         self.store.close()
@@ -56,6 +62,29 @@ class McpTest(unittest.TestCase):
     def test_wa_send(self):
         res = self.tool("wa_send", {"to": "+966500000000", "message": "hi"})
         self.assertFalse(res["isError"])
+        self.assertEqual(self.gowa.sent, [("+966500000000", "hi")])
+
+    def test_abbreviated_channel_jid_is_refused_with_the_real_jid(self):
+        res = self.tool("wa_send", {"to": "1203630...@newsletter", "message": "hi"})
+        self.assertTrue(res["isError"])
+        text = res["content"][0]["text"]
+        self.assertIn("dots", text)
+        self.assertIn("120363409750144525@newsletter", text)
+        self.assertEqual(self.gowa.sent, [])
+
+    def test_create_post_defaults_to_the_configured_channel(self):
+        created = self.tool("crm_create_channel_post", {"name": "t", "body": "x"})
+        self.assertFalse(created["isError"])
+        post_id = json.loads(created["content"][0]["text"])["id"]
+        row = self.crm.get_channel_post(post_id)
+        assert row is not None
+        self.assertEqual(row["channel_jid"], "120363409750144525@newsletter")
+
+    def test_channel_info_returns_the_exact_jid(self):
+        res = self.tool("channel_info", {})
+        self.assertFalse(res["isError"])
+        self.assertEqual(json.loads(res["content"][0]["text"])["jid"],
+                         "120363409750144525@newsletter")
 
     def test_contact_and_deal(self):
         c = self.tool("contact_upsert", {"phone": "+966511111111", "name": "سارة"})

@@ -49,6 +49,17 @@ types and proposed times, all in `draft`.
 
 ## Next — v2.2 "Closer to the publishing decision"
 
+### R-44 — Channel-JID guard  ·  S  ·  `status:in-progress`
+An abbreviated example (`1203630...@newsletter`) reached GOWA and returned
+`500 invalid JID: unexpected number of dots`. Reject malformed addresses at every boundary,
+name the real channel JID in the error, and fail permanently instead of retrying.
+
+- **Acceptance:** `wa_send` with the placeholder returns `isError` naming
+  `120363409750144525@newsletter` without a gateway call; a stored bad row becomes `failed`
+  with an Arabic reason and zero retries; `channel_info` returns `jid`; 126 tests pass.
+- **Files:** `bridge/jids.py`, `bridge/mcp.py`, `bridge/service.py`, `bridge/crm.py`,
+  `bridge/tests/test_jids.py`, `docs/features/0035-channel-jid-guard.md`.
+
 | ID | Item | Effort | Why now |
 |---|---|---|---|
 | R-08 | **Weekly digest to Telegram** — a Monday 08:00 job that posts last week's numbers and the top/bottom posts | S | closes the loop without opening the UI |
@@ -104,6 +115,7 @@ types and proposed times, all in `draft`.
 | R-41 | Settings page for the agent's model (FreeRide ↔ Direct) | v4.21.0 | [0032](docs/features/0032-settings-model-switch.md) |
 | R-42 | Agent persona files for the nonprofit-AI channel | v4.22.0 | [0033](docs/features/0033-agent-persona-nonprofit-ai.md) |
 | R-43 | Visual identity on-device + daily 3-item mix | v4.23.0 | [0034](docs/features/0034-visual-identity-and-daily-mix.md) |
+| R-44 | Channel-JID guard (reject abbreviated addresses before GOWA) | v4.23.1 · pending device deploy | [0035](docs/features/0035-channel-jid-guard.md) |
 
 ---
 

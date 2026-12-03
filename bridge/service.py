@@ -15,6 +15,7 @@ import time
 from config import Config
 from crm import CrmClient
 from gowa import GowaClient, GowaError
+from jids import InvalidJid, normalize_channel_jid
 from store import Store
 
 log = logging.getLogger("bridge")
@@ -25,6 +26,18 @@ BACKOFF_STEP = 30  # seconds
 
 class PermanentPublishError(Exception):
     """A failure that retrying cannot fix (unsupported type, missing media)."""
+
+
+_PERMANENT_GOWA_MARKERS = ("invalid jid", "unexpected number of dots",
+                           "server returned error 479")
+
+
+def _is_permanent_gowa_error(exc: Exception) -> bool:
+    """A malformed address or an unsupported channel action never becomes valid."""
+    if not isinstance(exc, GowaError):
+        return False
+    text = str(exc).lower()
+    return any(marker in text for marker in _PERMANENT_GOWA_MARKERS)
 
 
 # --------------------------------------------------------------------------
@@ -326,7 +339,9 @@ class Bridge:
                 self.store.finish(item["id"], status="done")
                 processed += 1
             except Exception as exc:  # noqa: BLE001 - recorded and retried
-                if isinstance(exc, PermanentPublishError) or attempts + 1 >= MAX_ATTEMPTS:
+                permanent = (isinstance(exc, PermanentPublishError)
+                             or _is_permanent_gowa_error(exc))
+                if permanent or attempts + 1 >= MAX_ATTEMPTS:
                     self.store.finish(item["id"], status="failed", error=str(exc)[:500])
                     self._mark_failed(payload.get("postId"), exc)
                     log.error("publish failed permanently for %s: %s", payload.get("postId"), exc)
@@ -350,6 +365,12 @@ class Bridge:
         if not jid:
             self.crm.mark_failed(post_id, "post has no channel_jid")
             raise ValueError("post has no channel_jid")
+        try:
+            jid = normalize_channel_jid(jid)
+        except InvalidJid as exc:
+            message = f"عنوان القناة غير صالح ({jid}): يجب أن يكون أرقامًا فقط وينتهي بـ @newsletter"
+            self.crm.mark_failed(post_id, message)
+            raise PermanentPublishError(f"{message} — {exc}") from exc
         text = (record.get("body") or "").strip() or (record.get("title") or "").strip()
         kind = (record.get("media_type") or "text").lower()
         if kind == "poll":

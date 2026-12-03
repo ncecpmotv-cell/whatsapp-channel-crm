@@ -69,14 +69,14 @@ JSON-RPC 2.0 at `POST /mcp`. 16 tools:
 | `crm_update_channel_post` | Edit a draft (agent cannot set `scheduled` unless `AGENT_CAN_PUBLISH=1`) |
 | `content_schedule` | Propose a publishing time; status stays `draft` for human approval |
 | `crm_list_ready_posts` | Scheduled posts awaiting their time |
-| `channel_info` | Channel name, jid, subscribers, invite |
+| `channel_info` | Channel name, jid, subscribers, invite — `jid` is the exact address for `wa_send` |
 | `channel_metrics` | Views/forwards/reactions per post and in total |
 | `content_insights` | Per-type averages, engagement rate, cadence, top 5 and weakest 3 in a window — the analysis tool for planning |
 | `posting_times` | Best weekday/hour pairs by average views (local time) and the weakest buckets |
 | `contact_upsert` | Create or update a contact |
 | `deal_update` | Create or move a deal |
 | `followups_due` | Due follow-ups |
-| `wa_send` | Send a DM through GOWA |
+| `wa_send` | Send a DM or channel post; `to` must be exact — `+9665…` or `<digits>@newsletter` (`channel_info` returns it) |
 | `wa_channel_messages` | Read the channel feed |
 | `bridge_health` | Health snapshot for the agent |
 

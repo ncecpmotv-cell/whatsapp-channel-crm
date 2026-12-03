@@ -114,6 +114,29 @@ class BridgeTest(unittest.TestCase):
         self.assertIsNone(row["message_id"])
         self.assertEqual(self.store.pending_count(), 1)
 
+    def test_stored_placeholder_jid_fails_permanently_without_sending(self):
+        # A row written before the guard existed must not burn all retry slots.
+        post = self.crm.create_channel_post({
+            "channel_jid": "1203630@newsletter", "body": "عنوان تالف"})
+        self.crm.schedule_post(post["id"], 1, approved=True)
+        self.crm._exec("UPDATE crm_posts SET channel_jid=? WHERE id=?",
+                       ("1203630...@newsletter", post["id"]))
+        self.bridge.sync_ready_posts()
+        self.bridge.drain_outbox()
+        row = self.crm.get_channel_post(post["id"])
+        assert row is not None
+        self.assertEqual(row["status"], "failed")
+        self.assertIn("غير صالح", row["last_error"] or "")
+        self.assertEqual(self.gowa.sent, [])
+        self.assertEqual(self.store.pending_count(), 0)
+
+    def test_gowa_invalid_jid_is_classified_permanent(self):
+        from gowa import GowaError
+        from service import _is_permanent_gowa_error
+        self.assertTrue(_is_permanent_gowa_error(
+            GowaError(500, '{"message":"invalid JID 1203630...@newsletter"}', "/send/message")))
+        self.assertFalse(_is_permanent_gowa_error(GowaError(502, "bad gateway", "/send/message")))
+
 
 if __name__ == "__main__":
     unittest.main()

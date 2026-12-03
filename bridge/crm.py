@@ -25,6 +25,8 @@ import time
 import uuid
 from typing import Any
 
+from jids import normalize_channel_jid
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS crm_contacts (
     id           TEXT PRIMARY KEY,
@@ -490,6 +492,7 @@ class CrmClient:
         channel = fields.get("channel_jid") or fields.get("channelJid") or ""
         if not channel:
             raise ValueError("channel_jid is required")
+        channel = normalize_channel_jid(channel)
         title = fields.get("title") or fields.get("name") or ""
         body = fields.get("body") or ""
         status = fields.get("status") or "draft"

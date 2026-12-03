@@ -16,6 +16,7 @@ import threading
 import uuid
 
 from gowa import GowaError
+from jids import InvalidJid, normalize_channel_jid, normalize_recipient
 
 log = logging.getLogger("bridge.mcp")
 
@@ -68,16 +69,19 @@ TOOLS = [
     },
     {
         "name": "crm_create_channel_post",
-        "description": "Create a channel post draft. Returns the new id; nothing is published.",
+        "description": "Create a channel post draft. Returns the new id; nothing is published. "
+                       "Omit channelJid to use the configured channel.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "name": {"type": "string", "description": "short title"},
-                "channelJid": {"type": "string", "description": "e.g. 1203630...@newsletter"},
+                "channelJid": {"type": "string",
+                               "description": "exact digits-only JID ending in @newsletter; "
+                                              "omit for the configured channel (never pass an "
+                                              "abbreviated example)"},
                 "body": {"type": "string"},
                 "created_by": {"type": "string", "enum": ["agent", "human"], "default": "agent"},
             },
-            "required": ["channelJid"],
         },
     },
     {
@@ -116,7 +120,8 @@ TOOLS = [
     },
     {
         "name": "channel_info",
-        "description": "WhatsApp channel profile (name, subscribers, invite) + summary stats.",
+        "description": "WhatsApp channel profile (name, subscribers, invite) + summary stats. "
+                       "Also returns `jid`: the exact channel address to use with wa_send.",
         "inputSchema": {
             "type": "object",
             "properties": {"days": {"type": "integer", "minimum": 1, "maximum": 90, "default": 30}},
@@ -485,11 +490,14 @@ TOOLS = [
     },
     {
         "name": "wa_send",
-        "description": "Send a WhatsApp text to a phone number or a channel JID.",
+        "description": "Send a WhatsApp text to a phone number or a channel JID. `to` must be a "
+                       "complete address: +9665XXXXXXXX or <digits>@newsletter. Call "
+                       "channel_info for the channel JID; abbreviated examples are never valid.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "to": {"type": "string", "description": "phone (+9665...) or 1203630...@newsletter"},
+                "to": {"type": "string", "description": "exact +9665XXXXXXXX or "
+                                                        "<digits>@newsletter"},
                 "message": {"type": "string"},
             },
             "required": ["to", "message"],
@@ -544,6 +552,43 @@ class McpServer:
         """
         if self.caller == "agent":
             raise McpError(-32003, f"{action} is human-only: use the CRM UI")
+
+    # -- channel address ----------------------------------------------------
+    def _configured_channel(self) -> str:
+        """The owner-configured channel JID, canonicalised; '' when unusable."""
+        candidates = []
+        if self.cfg is not None:
+            candidates.extend(self.cfg.newsletter_jids or ())
+        try:
+            candidates.append(self.crm.default_channel())
+        except Exception:  # noqa: BLE001 - discovery must never break a tool
+            pass
+        for candidate in candidates:
+            try:
+                return normalize_channel_jid(candidate)
+            except InvalidJid:
+                continue
+        return ""
+
+    def _channel_arg(self, raw, *, default: bool = False) -> str:
+        """Validate a channelJid argument; optionally fall back to the configured one.
+
+        The error names the real JID: an agent that passed an abbreviated
+        example can fix itself in the next call instead of retrying blind.
+        """
+        value = raw or ""
+        if not value and default:
+            value = self._configured_channel()
+            if not value:
+                raise McpError(-32602, "no channel configured: pass channelJid "
+                                       "(<digits>@newsletter)")
+        try:
+            return normalize_channel_jid(value)
+        except InvalidJid as exc:
+            real = self._configured_channel()
+            hint = (f". The configured channel JID is {real}" if real else
+                    ". Call channel_info to get the exact JID")
+            raise McpError(-32602, f"{exc}{hint}") from exc
 
     # -- JSON-RPC ----------------------------------------------------------
     def handle(self, request: dict, caller: str = "human"):
@@ -635,10 +680,9 @@ class McpServer:
         return self.crm.get_record(self._entity(args), args["id"])
 
     def _tool_crm_create_channel_post(self, args: dict) -> dict:
-        if not args.get("channelJid"):
-            raise McpError(-32602, "channelJid is required")
+        channel = self._channel_arg(args.get("channelJid"), default=True)
         fields = {
-            "channel_jid": args["channelJid"],
+            "channel_jid": channel,
             "title": args.get("name") or "",
             "body": args.get("body") or "",
             "status": "draft",
@@ -696,14 +740,15 @@ class McpServer:
     def _tool_channel_info(self, args: dict) -> dict:
         days = int(args.get("days") or 30)
         summary = self.crm.channel_summary(days)
-        jid = None
-        try:
-            rows = self.crm._all("SELECT jid FROM crm_posts ORDER BY updated_at DESC LIMIT 1")
-            jid = rows[0]["jid"] if rows else None
-        except Exception:  # noqa: BLE001
-            jid = None
-        info = self.crm.get_channel_info(jid) if jid else None
-        return {"profile": info, "summary": {k: v for k, v in summary.items() if k != "posts"},
+        jid = self._configured_channel() or None
+        info = None
+        if jid:
+            try:
+                info = self.crm.get_channel_info(jid)
+            except GowaError as exc:
+                log.warning("channel_info: gateway lookup failed: %s", exc)
+        return {"jid": jid, "profile": info,
+                "summary": {k: v for k, v in summary.items() if k != "posts"},
                 "series": self.crm.daily_series(14)}
 
     def _tool_channel_metrics(self, args: dict) -> dict:
@@ -918,9 +963,7 @@ class McpServer:
         plan_id = args.get("plan_id") or ""
         if not plan_id:
             raise McpError(-32602, "plan_id is required")
-        channel = args.get("channelJid") or self.crm.default_channel()
-        if not channel:
-            raise McpError(-32602, "no channel configured")
+        channel = self._channel_arg(args.get("channelJid"), default=True)
         return self.crm.approve_plan(plan_id, channel)
 
     def _tool_content_gaps(self, args: dict) -> dict:
@@ -971,18 +1014,24 @@ class McpServer:
     def _tool_wa_send(self, args: dict) -> dict:
         if not args.get("to") or not args.get("message"):
             raise McpError(-32602, "to and message are required")
-        response = self.gowa.send_message(args["to"], args["message"])
-        if not args["to"].endswith("@newsletter"):
-            phone = args["to"]
+        try:
+            to = normalize_recipient(args["to"])
+        except InvalidJid as exc:
+            real = self._configured_channel()
+            hint = (f". The configured channel JID is {real}" if real else
+                    ". Call channel_info to get the exact JID")
+            raise McpError(-32602, f"{exc}{hint}") from exc
+        response = self.gowa.send_message(to, args["message"])
+        if not to.endswith("@newsletter"):
+            phone = to
             contact = self.crm.find_contact_by_phone(phone)
             self.crm.add_message(contact["id"] if contact else None, "out", args["message"], read=True)
         return response
 
     def _tool_wa_channel_messages(self, args: dict) -> dict:
-        if not args.get("channelJid"):
-            raise McpError(-32602, "channelJid is required")
+        channel = self._channel_arg(args.get("channelJid"), default=True)
         count = int(args.get("count") or 20)
-        return self.gowa.newsletter_messages(args["channelJid"], count=max(1, min(count, 100)))
+        return self.gowa.newsletter_messages(channel, count=max(1, min(count, 100)))
 
     def _tool_bridge_health(self, args: dict) -> dict:
         if self._health:
