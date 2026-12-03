@@ -1,7 +1,7 @@
 # حالة المشروع — نقطة البداية لأي جلسة جديدة
 
 > اقرأ هذا الملف أولًا، ثم مهارة `whatsapp-channel-crm` (فيها الدروس والمصائد).
-> آخر تحديث: 2026-11-27 · آخر دفعة: `1ab363b` وما بعدها.
+> آخر تحديث: 2026-12-03 · آخر دفعة: `2f1e790` (حرس عنوان القناة).
 
 ## ما هو المشروع
 
@@ -55,7 +55,7 @@ edge/ (في الريبو)      Worker بلا حالة: edge_web_extract · edge_
 - PicoClaw: مهارة `content-strategist` مثبّتة، وMCP `crm` مسجّل.
 - الاقتران: `is_logged_in:true` للرقم `966502369637` — بلا QR بعد نقل `storages/`.
 - `doctor.sh`: **22 فحصًا ناجحًا · 0 فشل**.
-- الاختبارات: `python3 -m unittest discover -s bridge/tests` → 40 اختبارًا.
+- الاختبارات: `python3 -m unittest discover -s bridge/tests` → 126 اختبارًا.
 - CI على GitHub: أخضر.
 
 ## الريبو
@@ -84,9 +84,16 @@ https://github.com/ncecpmotv-cell/whatsapp-channel-crm — **عام**، فرع `
 - `down` marker قديم يُبقي وحدة ميتة بعد الإقلاع رغم `sv up`.
 - `pkill -f "picoclaw"` يقتل جلسة SSH نفسها؛ استخدم PID من `pgrep` أو أنماط مبنية.
 - النفق `rtunnel` يسقط أحيانًا (خصوصًا بعد إعادة تشغيل) → `sv up rtunnel`.
+- **مثال مختصر في مخطط أداة يُرسل حرفيًا**: `wa_send` كان يعرض `1203630...@newsletter`،
+  فأرسله الوكيل كما هو → GOWA `500 invalid JID: unexpected number of dots`. العنوان الحقيقي
+  يُعاد الآن من `channel_info`، والحرس في `bridge/jids.py` (v4.23.1). لا تكتب `...` في مثال
+  argument أبدًا.
 
 ## مفتوح الآن
 
+- **نشر v4.23.1 على الجوال**: الكود مدفوع (`2f1e790`) والاختبارات محلية ناجحة، لكن الجوال
+  غير متصل من السيرفر (لا نفق `2225` ولا عقدة tailnet). عند عودته:
+  `bash ~/phone-update.sh --restart` ثم `bash ~/doctor.sh`.
 - **تكرار أدوات**: PicoClaw يملك الآن `web_search` أصليًا + `web_fetch`، فـ`edge_search`
   و`edge_web_extract` صارا احتياطًا. القيمة المتبقية للـWorker: Google OAuth مستقبلًا.
   قرار: نُبقيه أو نُلغي تسجيله لتوفير سياق — يُحسم عند إضافة أدوات Google.
