@@ -3,7 +3,7 @@
 Endpoints
   POST /webhook/gowa     GOWA events, HMAC-verified (X-Hub-Signature-256)
   POST /mcp              MCP over JSON-RPC (bearer token)
-  POST /hook/publish     queue an approved post (bearer token)
+  POST /hook/publish     queue an approved post (HUMAN bearer token only; agent token is refused)
   GET  /ui...            server-rendered Arabic UI (basic auth)
   GET  /health           dependency + queue status
 """
@@ -31,6 +31,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 import ui
+from authz import caller_for, human_token_ok
 from config import Config
 from gowa import verify_signature
 from mcp import McpServer, new_session_id
@@ -282,11 +283,11 @@ class Handler(BaseHTTPRequestHandler):
         return bool(agent and supplied) and hmac.compare_digest(agent, supplied)
 
     def _caller(self) -> str:
-        agent = getattr(self.bridge.cfg, "agent_token", "") or ""
-        supplied = self._bearer_token()
-        if agent and supplied and hmac.compare_digest(agent, supplied):
-            return "agent"
-        return "human"
+        return caller_for(self.bridge.cfg, self._bearer_token())
+
+    def _human_bearer_ok(self) -> bool:
+        """Human-only actions (publishing hooks): the agent token is not enough."""
+        return human_token_ok(self.bridge.cfg, self._bearer_token())
 
     def _basic_ok(self) -> bool:
         """UI auth: any username, password = BRIDGE_TOKEN (browser prompt)."""
@@ -665,8 +666,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, result, headers)
 
         if path == "/hook/publish":
-            if not self._bearer_ok():
-                return self._send(401, {"error": "unauthorized"})
+            if not self._human_bearer_ok():
+                return self._send(401, {"error": "unauthorized: human token required"})
             try:
                 body = json.loads(raw or b"{}")
             except json.JSONDecodeError:

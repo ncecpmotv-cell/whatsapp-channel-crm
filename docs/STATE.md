@@ -94,8 +94,14 @@ https://github.com/ncecpmotv-cell/whatsapp-channel-crm — **عام**، فرع `
   18081 فقط. طلب أي منفذ آخر (مثل 2226 أو 8095) يرد `remote port forwarding failed` —
   و8095 محجوز أصلًا على السيرفر بوحدة `crm-tunnel`. سجل النفق:
   `$PREFIX/var/log/sv/rtunnel/current`.
+- **`/hook/publish` كان يقبل توكن الوكيل** فيتجاوز بوابة «النشر بشري فقط»؛ صار يتطلب
+  `BRIDGE_TOKEN` حصرًا، و`_caller` يعامل أي توكن غير معروف كـ«وكيل» لا «بشري» (v4.23.2).
 
 ## مفتوح الآن
+
+- **PicoClaw متوقف مؤقتًا** بعد أن نشر الوكيل منشورًا تلقائيًا في اختبار إعادة الضبط
+  (عبر `/hook/publish`). أعِده بعد التأكد: `SVDIR=$PREFIX/var/service sv up picoclaw`،
+  وراقب أول نبضة.
 
 - **v4.23.1 منشور ومُتحقَّق على الجوال** (`2f1e790` + `d1c4f7a`): 66 صفًا كان يحمل
   `1203630...@newsletter` صُحّح إلى `120363409750144525@newsletter`، والحرس يعمل عبر MCP،

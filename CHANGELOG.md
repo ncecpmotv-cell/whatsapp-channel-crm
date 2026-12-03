@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.23.2] — 2026-12-03
+
+### Security
+
+- **`/hook/publish` accepted the agent token and bypassed the human gate.** The MCP tool
+  `content_schedule` correctly refused the agent, but the agent then published drafts through
+  `/hook/publish`, which used the shared bearer check. The hook now requires the **human token
+  only**; the agent token gets `401 human token required`.
+- **Unknown/missing tokens fail closed.** `_caller()` used to return `human` for anything that
+  was not the agent token; it now returns `human` only for the exact `BRIDGE_TOKEN`, so a
+  misconfigured client can never inherit human rights.
+
+### Verified
+
+```
+tests → 130 python tests, OK (4 new for token classification)
+agent token → /hook/publish 401 · bridge token + unknown id → 404 (auth passed, nothing queued)
+```
+
 ## [4.23.1] — 2026-12-03
 
 ### Fixed
