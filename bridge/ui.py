@@ -41,6 +41,8 @@ INTENT_AR = {
     "أخرى": "أخرى",
 }
 PRIORITY_AR = {0: "عادي", 1: "مهم", 2: "عاجل", 3: "حرج"}
+WA_FORMAT_HINT = ("صيغ واتساب: *عريض* · _مائل_ · - قائمة · 1. ترقيم · رابط كامل في سطر. "
+                  "لا تستخدم ** أو # أو [نص](رابط).")
 DEAL_STAGES_AR = {
     "new": "جديد",
     "contacted": "تواصل",
@@ -775,6 +777,7 @@ def content_page(posts: list[dict], status: str = "", error: str = "",
   </label>
   <label>عنوان <input name="title" placeholder="عنوان مختصر"></label>
   <label>النص <textarea name="body" placeholder="نص المنشور"></textarea></label>
+  <p class="muted" style="margin:-4px 0 8px">{WA_FORMAT_HINT}</p>
   <label id="mediaRow" hidden>الملف <input type="file" name="media" accept="image/*,video/*,audio/*,application/pdf"></label>
   <label id="linkRow" hidden>الرابط <input name="url" inputmode="url" placeholder="https://..."></label>
   <label id="pollRow" hidden>خيارات الاستبيان <textarea name="options" placeholder="سطر لكل خيار"></textarea></label>
@@ -1232,6 +1235,7 @@ def post_page(post: dict, history: list[dict], channel: dict | None, notice: str
     <input name="title" value="{esc(post.get("title") or "")}" placeholder="عنوان مختصر"></label>
   <label>النص
     <textarea name="body" rows="7" placeholder="نص المنشور">{esc(post.get("body") or "")}</textarea></label>
+  <p class="muted" style="margin:6px 0 0">{WA_FORMAT_HINT}</p>
   <label>{schedule_label}
     <input type="datetime-local" name="at" value="{when_value}"></label>
   <button class="{save_class}">حفظ التعديل</button>
