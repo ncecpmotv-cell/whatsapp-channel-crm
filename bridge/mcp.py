@@ -1106,6 +1106,9 @@ class McpServer:
             hint = (f". The configured channel JID is {real}" if real else
                     ". Call channel_info to get the exact JID")
             raise McpError(-32602, f"{exc}{hint}") from exc
+        if self.caller == "agent" and to.endswith("@newsletter"):
+            raise McpError(-32003, "sending to the channel is human-only: use the CRM UI "
+                                   "or an approved outbox post")
         response = self.gowa.send_message(to, args["message"])
         if not to.endswith("@newsletter"):
             phone = to

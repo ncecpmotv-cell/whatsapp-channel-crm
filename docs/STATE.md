@@ -56,8 +56,8 @@ edge/ (في الريبو)      Worker بلا حالة: edge_web_extract · edge_
   مكتب العملاء يقرأ ويصنّف ولا يرسل.
 - الاقتران: `is_logged_in:true` للرقم `966502369637` — بلا QR بعد نقل `storages/`.
 - `doctor.sh`: **22 فحصًا ناجحًا · 0 فشل**.
-- الاختبارات: `python3 -m unittest discover -s bridge/tests` → **135 اختبارًا OK** ·
-  `scripts/e2e_local.py` → **34/34** (منها رد سريع يصل GOWA وتصنيف عبر MCP).
+- الاختبارات: `python3 -m unittest discover -s bridge/tests` → **136 اختبارًا OK** ·
+  `scripts/e2e_local.py` → **35/35** (منها رد سريع يصل GOWA وتصنيف عبر MCP).
 - CI على GitHub: أخضر.
 
 ## الريبو

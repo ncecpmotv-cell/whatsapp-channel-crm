@@ -22,6 +22,13 @@ All notable changes to this project are documented here. The format follows
 - **`customer-desk` skill** for PicoClaw: reads the digest, classifies with deterministic
   rules, and writes profiles without sending anything.
 
+### Security
+
+- **The agent can no longer post to the channel through `wa_send`.** `content_schedule` and
+  `/hook/publish` were already human-only, but `wa_send` still accepted a `@newsletter` JID with
+  the agent token. It now refuses with `sending to the channel is human-only`, keeping publishing
+  behind the draft → human approval → outbox path.
+
 ### Removed
 
 - **Forwards metric.** GOWA always returns `forwards=0` for channels, so the dashboard,
@@ -31,8 +38,8 @@ All notable changes to this project are documented here. The format follows
 ### Verified
 
 ```
-tests → 135 python tests, OK
-scripts/e2e_local.py → 34/34 checks passed (quick reply reached GOWA, timeline, profile, digest)
+tests → 136 python tests, OK
+scripts/e2e_local.py → 35/35 checks passed (quick reply reached GOWA, timeline, profile, digest)
 scripts/check_docs.py → 36 feature pages, OK
 ```
 
@@ -672,6 +679,13 @@ EspoCRM-based bridge entirely.
 - gzip + `ETag`/304 for dynamic pages, hashed asset versions, 42 px mobile tab bar.
 - Lighthouse mobile (360 px, 4× CPU, slow 4G): 100 performance, 100 accessibility,
   100 best practices, 100 SEO; LCP 0.9 s, CLS 0.
+
+### Security
+
+- **The agent can no longer post to the channel through `wa_send`.** `content_schedule` and
+  `/hook/publish` were already human-only, but `wa_send` still accepted a `@newsletter` JID with
+  the agent token. It now refuses with `sending to the channel is human-only`, keeping publishing
+  behind the draft → human approval → outbox path.
 
 ### Removed
 

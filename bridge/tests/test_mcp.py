@@ -64,6 +64,16 @@ class McpTest(unittest.TestCase):
         self.assertFalse(res["isError"])
         self.assertEqual(self.gowa.sent, [("+966500000000", "hi")])
 
+    def test_agent_cannot_send_to_the_channel(self):
+        res = self.server.handle({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {"name": "wa_send", "arguments": {
+                "to": "120363409750144525@newsletter", "message": "hi"}}},
+            caller="agent")["result"]
+        self.assertTrue(res["isError"])
+        self.assertIn("human-only", res["content"][0]["text"])
+        self.assertEqual(self.gowa.sent, [])
+
     def test_abbreviated_channel_jid_is_refused_with_the_real_jid(self):
         res = self.tool("wa_send", {"to": "1203630...@newsletter", "message": "hi"})
         self.assertTrue(res["isError"])

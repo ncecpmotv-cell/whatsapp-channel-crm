@@ -80,7 +80,7 @@ JSON-RPC 2.0 at `POST /mcp`. 47 tools (the customer, content, channel and ops fa
 | `contact_upsert` | Create or update a contact |
 | `deal_update` | Create or move a deal |
 | `followups_due` | Due follow-ups |
-| `wa_send` | Send a DM or channel post; `to` must be exact — `+9665…` or `<digits>@newsletter` (`channel_info` returns it) |
+| `wa_send` | Send a DM or channel post; `to` must be exact — `+9665…` or `<digits>@newsletter` (`channel_info` returns it). The agent token cannot send to `@newsletter`; channel posts go through the human-approved outbox |
 | `wa_channel_messages` | Read the channel feed |
 | `bridge_health` | Health snapshot for the agent |
 
