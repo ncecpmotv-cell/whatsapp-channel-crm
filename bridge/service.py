@@ -115,6 +115,7 @@ class Bridge:
         self.gowa = gowa or GowaClient(cfg.gowa_base_url, device_id=cfg.gowa_device_id,
                                        user=cfg.gowa_user, password=cfg.gowa_password)
         self._stop = threading.Event()
+        self._drain_lock = threading.Lock()
         self.stats = {"inbound": 0, "channel_posts": 0, "dms": 0, "published": 0, "errors": 0}
 
     # -- lifecycle ---------------------------------------------------------
@@ -342,6 +343,12 @@ class Bridge:
         return queued
 
     def drain_outbox(self) -> int:
+        # One drain at a time. The UI, the due-post sync and the 10s worker all
+        # call this; two concurrent drains could pick the same outbox row.
+        with self._drain_lock:
+            return self._drain_outbox_locked()
+
+    def _drain_outbox_locked(self) -> int:
         processed = 0
         for item in self.store.due(limit=5):
             payload = json.loads(item["payload"])

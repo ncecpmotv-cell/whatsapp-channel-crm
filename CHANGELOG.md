@@ -4,6 +4,36 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.25.0] — 2026-12-04
+
+### Fixed
+
+- **The same post could be sent twice.** Production logs showed identical post ids published
+  0.3–0.6 seconds apart. `drain_outbox()` ran concurrently from the UI, the 10s worker and the
+  due-post sync, and `claim_post()` accepted `publishing` as a claimable state, so both workers
+  sent. The outbox drain is now serialized with one lock, and a post can only be claimed from
+  `scheduled`; a two-thread regression test proves exactly one send.
+- **WhatsApp formatting was treated as Markdown.** `**bold**`, `## headings` and
+  `[text](url)` reached the channel literally. `crm_lint_post` now blocks all three and warns
+  on tables, more than two emojis, and academic openings.
+
+### Changed
+
+- **Less academic, more conversational content.** Agent persona, daily-mix, editorial-board and
+  content-strategist now write 3–5 lines / 40–90 words, one idea, a concrete example and a
+  question or action. 60% practical situation · 25% opinion/common mistake · 15% news with
+  impact. Emoji is capped at 0–2 per post and never used as a decorative row.
+- **WhatsApp-native markers only**: `*bold*`, `_italic_`, `- list`, `1. numbered`, full URL on
+  its own line. The brand tone and dos/donts were updated to match.
+
+### Verified
+
+```
+tests → 143 python tests, OK (6 style checks + 2 concurrent-drain checks)
+scripts/e2e_local.py → 35/35 checks passed
+scripts/check_docs.py → 38 feature pages, OK
+```
+
 ## [4.24.0] — 2026-12-04
 
 ### Added

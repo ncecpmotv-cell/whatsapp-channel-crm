@@ -36,6 +36,8 @@ class CrmTest(unittest.TestCase):
         due = self.crm.due_posts()
         self.assertEqual(len(due), 1)
         self.assertTrue(self.crm.claim_post(post["id"]))
+        # A second worker must not be able to claim the same post again.
+        self.assertFalse(self.crm.claim_post(post["id"]))
         self.crm.mark_published(post["id"], "MID1")
         row = self.crm.get_channel_post(post["id"])
         self.assertEqual(row["status"], "published")

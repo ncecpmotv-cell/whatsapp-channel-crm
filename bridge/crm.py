@@ -209,6 +209,7 @@ LEGACY_STATUSES = {"idea": "draft", "review": "draft"}
 DEAL_STAGES = ("new", "contacted", "proposal", "negotiation", "won", "lost")
 CONTACT_STAGES = ("lead", "qualified", "customer", "partner", "cold")
 CONTACT_INTENTS = ("استفسار", "تعاون", "دعم", "فرصة", "شكوى", "أخرى")
+EMOJI_RE = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF]")
 
 
 def _now() -> int:
@@ -848,9 +849,14 @@ class CrmClient:
         return self.due_posts(limit)
 
     def claim_post(self, post_id: str) -> bool:
+        """Atomically move one scheduled post into publishing.
+
+        `publishing` must NOT be claimable again: two drains racing on the same
+        outbox row used to both pass this check and send the post twice.
+        """
         cur = self._exec(
             "UPDATE crm_posts SET status='publishing', updated_at=? "
-            "WHERE id=? AND status IN ('scheduled','publishing')",
+            "WHERE id=? AND status='scheduled'",
             (_now(), post_id))
         return cur.rowcount > 0
 
@@ -1007,10 +1013,13 @@ class CrmClient:
         "tagline": "",
         "palette": {"deep": "#2A3A31", "sage": "#3E4D42", "gold": "#C5A059", "beige": "#F5F1E9"},
         "fonts": {"display": "Tajawal", "body": "IBM Plex Sans Arabic"},
-        "tone": "فصحى حديثة، جمل قصيرة، بلا مبالغة. مخاطبة الجمع.",
-        "dos": ["فائدة واحدة في كل منشور", "سطر أول يوقف التمرير", "دعوة واحدة واضحة"],
+        "tone": "فصحى حديثة، محادثة مع قيادي مشغول، جمل قصيرة، بلا مبالغة. ابدأ بموقف أو سؤال.",
+        "dos": ["فائدة واحدة في كل منشور", "سطر أول موقف أو سؤال يوقف التمرير",
+                "مثال ملموس وخطوة واحدة", "إيموجي ٠–٢ فقط إذا أضاف معنى"],
         "donts": ["بلا شعارات أو أسماء شخصية", "بلا مبالغات أو وعود مطلقة",
-                  "بلا نسخ حرفي من منشور سابق", "بلا استبيانات (غير مدعومة في القنوات)"],
+                  "بلا نسخ حرفي من منشور سابق", "بلا استبيانات (غير مدعومة في القنوات)",
+                  "بلا Markdown: ** أو # أو [نص](رابط) أو جداول",
+                  "بلا افتتاح أكاديمي: «في عالم…» أو «يشهد…»"],
         "limits": {"max_chars": 1024, "media_mb": 20, "per_day": 30, "polls": False},
         # Visual rules are machine-readable so no agent can invent a look "close enough".
         "visual": {
@@ -1256,6 +1265,28 @@ class CrmClient:
         if len(body) > 1024:
             issues.append({"code": "too_long", "severity": "warning",
                            "message": f"النص {len(body)} حرفًا — قد يُختصر في القناة"})
+        if body:
+            # WhatsApp has its own markers: *bold*, _italic_, ~strike~, ```mono```.
+            # Markdown (**, #, [text](url)) reaches the channel as literal punctuation.
+            if re.search(r"\*\*[^*\n]+\*\*", body) or re.search(r"__[^_\n]+__", body):
+                issues.append({"code": "markdown_bold", "severity": "error",
+                               "message": "استخدم *نص* للعريض في واتساب — لا **نص**"})
+            if re.search(r"(?m)^\s{0,3}#{1,6}\s", body):
+                issues.append({"code": "markdown_heading", "severity": "error",
+                               "message": "واتساب لا يدعم عناوين # — اكتب سطرًا عاديًا أو *عريضًا*"})
+            if re.search(r"\[[^\]\n]+\]\([^)\n]+\)", body):
+                issues.append({"code": "markdown_link", "severity": "error",
+                               "message": "واتساب لا يدعم [نص](رابط) — ضع الرابط كاملًا في سطر"})
+            if re.search(r"(?m)^\s*\|.*\|\s*$", body):
+                issues.append({"code": "markdown_table", "severity": "warning",
+                               "message": "الجدول لا يُقرأ في واتساب — حوّله إلى أسطر قصيرة"})
+            emojis = re.findall(EMOJI_RE, body)
+            if len(emojis) > 2:
+                issues.append({"code": "emoji_overload", "severity": "warning",
+                               "message": f"{len(emojis)} إيموجي — استخدم ١–٢ فقط لزيادة التفاعل"})
+            if re.match(r"^(في عالم|يشهد|لا شك|من الجدير|تجدر الإشارة|تُعد|يعتبر)", body):
+                issues.append({"code": "academic_opening", "severity": "warning",
+                               "message": "افتتاحية أكاديمية — ابدأ بموقف أو سؤال مباشر"})
         # A percentage without a link is the shape of a fabricated statistic: the owner's rule is
         # "no measurement, no claim", and the first real run produced «٧٠٪» credited to
         # «تقارير التحول الرقمي ٢٠٢٦» — a source that does not exist.

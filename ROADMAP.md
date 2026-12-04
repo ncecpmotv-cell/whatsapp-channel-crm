@@ -117,6 +117,8 @@ name the real channel JID in the error, and fail permanently instead of retrying
 | R-43 | Visual identity on-device + daily 3-item mix | v4.23.0 | [0034](docs/features/0034-visual-identity-and-daily-mix.md) |
 | R-44 | Channel-JID guard (reject abbreviated addresses before GOWA) | v4.23.1 · pending device deploy | [0035](docs/features/0035-channel-jid-guard.md) |
 | R-45 | Customer desk: full profile, PicoClaw classification, human quick reply, no forwards metric | v4.24.0 | [0036](docs/features/0036-customer-desk.md) |
+| R-46 | Single publish: serialize the outbox and make claim atomic | v4.25.0 | [0037](docs/features/0037-single-publish.md) |
+| R-47 | WhatsApp-native voice: platform markers and less academic copy | v4.25.0 | [0038](docs/features/0038-whatsapp-voice.md) |
 
 ---
 

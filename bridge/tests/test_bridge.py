@@ -2,6 +2,8 @@
 import os
 import sys
 import tempfile
+import threading
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -58,6 +60,29 @@ class BridgeTest(unittest.TestCase):
 
     def tearDown(self):
         self.store.close()
+
+    def test_two_concurrent_drains_publish_exactly_once(self):
+        """The UI drain and the 10s worker used to race on the same outbox row."""
+        post = self.crm.create_channel_post({
+            "channel_jid": "1203630@newsletter", "title": "t", "body": "hello"})
+        self.crm.schedule_post(post["id"], 1, approved=True)
+        self.store.enqueue("publish", post["id"], {"postId": post["id"]})
+
+        slow = self.bridge.gowa
+        original = slow.send_message
+
+        def delayed(to, message):
+            time.sleep(0.2)
+            return original(to, message)
+
+        slow.send_message = delayed
+        threads = [threading.Thread(target=self.bridge.drain_outbox) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(len(slow.sent), 1)
+        self.assertEqual(self.crm.get_channel_post(post["id"])["status"], "published")
 
     def test_jid_helpers(self):
         self.assertEqual(jid_to_phone("966500000000@s.whatsapp.net", "966"), "+966500000000")
