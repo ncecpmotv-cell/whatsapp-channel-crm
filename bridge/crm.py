@@ -1284,7 +1284,7 @@ class CrmClient:
             if len(emojis) > 2:
                 issues.append({"code": "emoji_overload", "severity": "warning",
                                "message": f"{len(emojis)} إيموجي — استخدم ١–٢ فقط لزيادة التفاعل"})
-            if re.match(r"^(في عالم|يشهد|لا شك|من الجدير|تجدر الإشارة|تُعد|يعتبر)", body):
+            if re.match(r"^(في عالم|في ظل|يشهد|لا شك|من الجدير|تجدر الإشارة|تعد|تُعد|يعتبر|تعتبر)", body):
                 issues.append({"code": "academic_opening", "severity": "warning",
                                "message": "افتتاحية أكاديمية — ابدأ بموقف أو سؤال مباشر"})
         # A percentage without a link is the shape of a fabricated statistic: the owner's rule is
