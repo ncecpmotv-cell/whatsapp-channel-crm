@@ -458,6 +458,12 @@ class Handler(BaseHTTPRequestHandler):
         "restored": "أُعيد العنصر كمسودة.",
         "status": "حُدِّثت الحالة.",
         "plan_approved": "اعتُمدت الخطة — أُنشئت المسودات وأُجيدلت مواعيدها.",
+        "replied": "أُرسل الرد عبر واتساب وسُجّل في المحادثة.",
+        "profile_saved": "حُفظ التصنيف والمتابعة.",
+        "read": "قُرئت الرسائل.",
+        "empty_reply": "اكتب نص الرد أولًا.",
+        "send_failed": "تعذّر الإرسال عبر GOWA — تحقق من الاتصال ثم أعد المحاولة.",
+        "contact_missing": "العميل غير موجود.",
     }
 
     def _ui_get(self, path: str, query: dict):
@@ -479,6 +485,7 @@ class Handler(BaseHTTPRequestHandler):
                 "growth": crm.channel_growth(30),
                 "angles": crm.list_angles("new", 3),
                 "angle_count": crm.count_angles(),
+                "customers": crm.customer_stats(30),
                 "ops": {
                     "failed": crm.count_posts("failed"),
                     "drafts": crm.count_posts("draft"),
@@ -585,10 +592,26 @@ class Handler(BaseHTTPRequestHandler):
             rows = crm.list_posts(status or None, per_page, (page - 1) * per_page)
             return self._send_html(200, ui.content_page(rows, status, error, page, pages))
         if path == "/ui/contacts":
-            q = (query.get("q") or [""])[0]
-            return self._send_html(200, ui.contacts_page(crm.list_contacts(q or None)))
+            q = (query.get("q") or [""])[0].strip()
+            intent = (query.get("intent") or [""])[0].strip()
+            stage = (query.get("stage") or [""])[0].strip()
+            unread = (query.get("unread") or [""])[0] in ("1", "on", "true")
+            contacts = crm.list_contacts(q or None, 200, intent=intent or None,
+                                         stage=stage or None, unread=unread)
+            return self._send_html(200, ui.contacts_page(
+                contacts, crm.customer_stats(30), q, intent, stage, unread))
+        if path == "/ui/inbox":
+            return self._send_html(200, ui.inbox_page(
+                crm.inbox(50, unread_only=True), crm.customer_stats(30)))
+        if path.startswith("/ui/contact/"):
+            contact_id = path.rsplit("/", 1)[-1]
+            detail = crm.contact_detail(contact_id)
+            if not detail:
+                return self._send(404, {"error": "contact not found"})
+            return self._send_html(200, ui.contact_page(detail))
         if path == "/ui/deals":
-            return self._send_html(200, ui.deals_page(crm.list_deals()))
+            return self._send_html(200, ui.deals_page(crm.list_deals(),
+                                                      crm.list_contacts(limit=200)))
         if path.startswith("/ui/post/"):
             post_id = path.rsplit("/", 1)[-1]
             post = crm.get_channel_post(post_id)
@@ -709,6 +732,23 @@ class Handler(BaseHTTPRequestHandler):
         if ctype.startswith("multipart/form-data"):
             return self._parse_multipart(raw)
         return ui.parse_form(raw), {}
+
+    def _send_reply(self, crm, contact: dict, body: str) -> str:
+        """Send one human reply through GOWA and store it in the timeline."""
+        text = (body or "").strip()[:1024]
+        if not text:
+            return "empty_reply"
+        phone = (contact.get("phone") or "").strip()
+        if not phone or "*" in phone:
+            return "send_failed"
+        try:
+            self.bridge.gowa.send_message(phone, text)
+        except Exception as exc:  # noqa: BLE001 - surfaced in the UI, never silent
+            log.warning("contact reply failed for %s: %s", contact.get("id"), exc)
+            return "send_failed"
+        crm.add_outbound(contact["id"], text)
+        crm.mark_contact_read(contact["id"])
+        return "replied"
 
     def _create_content(self, crm, raw: bytes):
         fields, files = self._form(raw)
@@ -845,6 +885,57 @@ class Handler(BaseHTTPRequestHandler):
             form, _files = self._parse_multipart(raw)
         else:
             form = ui.parse_form(raw)
+        if path.startswith("/ui/contact/"):
+            parts = [p for p in path.strip("/").split("/") if p]
+            if len(parts) == 4:
+                contact_id, action = parts[2], parts[3]
+                contact = crm.get_contact(contact_id)
+                if not contact:
+                    return self._redirect("/ui/contacts?error=contact_missing")
+                if action == "reply":
+                    code = self._send_reply(crm, contact, form.get("body") or "")
+                    return self._redirect(f"/ui/contact/{contact_id}?ok={code}")
+                if action == "read":
+                    crm.mark_contact_read(contact_id)
+                    return self._redirect(f"/ui/contact/{contact_id}?ok=read")
+                if action == "profile":
+                    patch = {k: form.get(k) for k in
+                             ("stage", "intent", "priority", "tags", "next_action", "summary")
+                             if k in form}
+                    patch["next_action_at"] = ui.parse_local_datetime(
+                        form.get("next_action_at") or "")
+                    try:
+                        crm.update_contact_profile(contact_id, **patch)
+                    except (ValueError, TypeError):
+                        return self._redirect(f"/ui/contact/{contact_id}?error=profile")
+                    return self._redirect(f"/ui/contact/{contact_id}?ok=profile_saved")
+                if action == "deal":
+                    try:
+                        value = float(form["value"]) if form.get("value") else None
+                    except ValueError:
+                        value = None
+                    if form.get("title"):
+                        crm.upsert_deal(
+                            form["title"].strip(), contact_id=contact_id, value=value,
+                            stage=form.get("stage") or None,
+                            next_action_at=ui.parse_local_datetime(
+                                form.get("next_action_at") or ""),
+                            notes=(form.get("notes") or "").strip() or None)
+                    return self._redirect(f"/ui/contact/{contact_id}?ok=deal_added")
+        if path == "/ui/inbox/reply":
+            contact = crm.get_contact(form.get("contact_id") or "")
+            if not contact:
+                return self._redirect("/ui/inbox?error=contact_missing")
+            code = self._send_reply(crm, contact, form.get("body") or "")
+            if code == "replied" and form.get("message_id"):
+                crm.mark_message_read(form["message_id"])
+            return self._redirect(f"/ui/inbox?ok={code}")
+        if path == "/ui/inbox/read":
+            if form.get("message_id"):
+                crm.mark_message_read(form["message_id"])
+            else:
+                crm.mark_all_read()
+            return self._redirect("/ui/inbox?ok=read")
         if path == "/ui/content/new":
             return self._create_content(crm, raw)
         if path == "/ui/content/edit":
@@ -890,7 +981,9 @@ class Handler(BaseHTTPRequestHandler):
                 value = None
             if form.get("title"):
                 crm.upsert_deal(form["title"], contact_id=contact_id, value=value,
-                                stage=form.get("stage"))
+                                stage=form.get("stage"),
+                                next_action_at=ui.parse_local_datetime(
+                                    form.get("next_action_at") or ""))
             return self._redirect("/ui/deals")
         if path == "/ui/plan/approve":
             form = ui.parse_form(raw)

@@ -41,6 +41,7 @@ how it works, how it was verified, and what it refuses to do. The template is
 | [0033](0033-agent-persona-nonprofit-ai.md) | Agent persona: nonprofit-AI channel desk (1–3 drafts/day) | shipped | R-42 |
 | [0034](0034-visual-identity-and-daily-mix.md) | On-device card rendering + daily 3-item mix | shipped | R-43 |
 | [0035](0035-channel-jid-guard.md) | Channel-JID guard: reject abbreviated addresses before GOWA | code-complete | R-44 |
+| [0036](0036-customer-desk.md) | Customer desk: full profile, PicoClaw classification, human quick reply | code-complete | R-45 |
 
 ## Adding one
 

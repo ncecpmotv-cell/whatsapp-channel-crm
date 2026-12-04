@@ -235,17 +235,30 @@ class Bridge:
         if message_id and self.store.seen(message_id):
             return {"ok": True, "ignored": "duplicate"}
         sender = _first(payload, "sender_display_name", "from_name", "push_name", default="")
+        context = payload.get("context")
+        quoted = (payload.get("quoted_message_id") or payload.get("reply_to")
+                  or (context.get("id") if isinstance(context, dict) else "")
+                  or payload.get("quoted_id") or "")
+        context_post_id = None
+        if quoted:
+            quoted_post = self.crm.find_channel_post_by_message(str(quoted))
+            if quoted_post:
+                context_post_id = quoted_post["id"]
         try:
             contact = self.crm.find_contact_by_phone(phone)
             created = False
             if not contact:
                 contact = self.crm.create_contact(phone, first_name=sender or phone, jid=jid)
+                if context_post_id:
+                    self.crm.update_contact_profile(contact["id"],
+                                                    source_post_id=context_post_id)
                 created = True
             body = (payload.get("body") or "").strip()
             media = media_type_for(payload)
             text = body if body else f"[{media}]"
             self.crm.add_message(contact["id"], "in", text, message_id=message_id,
-                                 media_type=media, at=to_epoch(payload.get("timestamp")))
+                                 media_type=media, at=to_epoch(payload.get("timestamp")),
+                                 context_post_id=context_post_id)
             hour = time.strftime("%Y%m%d%H")
             self.crm.notify("message", f"رسالة من {contact.get('name') or phone}",
                             text[:160], "/ui/contacts", dedupe_key=f"msg:{contact['id']}:{hour}")

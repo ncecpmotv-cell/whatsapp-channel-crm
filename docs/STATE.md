@@ -1,12 +1,12 @@
 # حالة المشروع — نقطة البداية لأي جلسة جديدة
 
 > اقرأ هذا الملف أولًا، ثم مهارة `whatsapp-channel-crm` (فيها الدروس والمصائد).
-> آخر تحديث: 2026-12-03 · آخر دفعة: `2f1e790` (حرس عنوان القناة).
+> آخر تحديث: 2026-12-04 · آخر دفعة: `4.24.0` (مكتب العملاء + إلغاء التمرير).
 
 ## ما هو المشروع
 
 CRM خفيف لقناة واتساب: مسودة → معتمد ومجدول → منشور · ملغى، مع واجهة عربية RTL،
-و16 أداة MCP لوكيل ذكي (PicoClaw)، وإشعارات جرح + دفع، ويعمل **بالكامل على الجوال**.
+و47 أداة MCP لوكيل ذكي (PicoClaw)، وإشعارات جرح + دفع، ويعمل **بالكامل على الجوال**.
 
 ## أين يعمل (المصدر الوحيد للحقيقة)
 
@@ -46,16 +46,18 @@ edge/ (في الريبو)      Worker بلا حالة: edge_web_extract · edge_
   `crm_approve_plan` · صفحة `/ui/plan` · تقرير أسبوعي تلقائي الأحد 20:00 (thread داخل الجسر).
 - **العمليات**: نسخ احتياطي يومي 03:00 (مُتحقَّق) · حارس كل 5 دقائق · موجز 09:00 ·
   خطة أسبوعية استباقية (cron `0 10 * * 4`) · `/ui/search` · `/ui/media` · A/B.
-- MCP: **27 أداة محلية** (إرفاق وسائط · فحص ما قبل النشر · أفضل وقت) · `content_gaps` (فجوات الموضوعات) و`semantic_search` (BM25 + تجذيع عربي).
+- MCP: **47 أداة محلية** منها `crm_contacts_digest` / `crm_contact_timeline` / `crm_contact_update` / `crm_customer_stats` لمكتب العملاء، و`content_gaps` و`semantic_search` (BM25 + تجذيع عربي).
 - **edge-mcp** منشور على Cloudflare: `https://edge-mcp.fixed-friend.workers.dev` — 3 أدوات
   (extract/search/status)، مسجّل في PicoClaw كخادم MCP ثانٍ. مُتحقَّق من الجوال عبر الوكيل:
   استخراج example.com (172 حرفًا) + `content_gaps` في نفس الدور.
 - **بحث ويب أصلي في PicoClaw**: `tools.web.tavily` مفعّل بمفتاح Tavily (1000 استعلام/شهر)،
   والمزوّد `tavily` بدل `sogou`. مُتحقَّق عبر الوكيل: 3 نتائج حقيقية بروابط في ~25 ثانية.
-- PicoClaw: مهارة `content-strategist` مثبّتة، وMCP `crm` مسجّل.
+- PicoClaw: مهارات `content-strategist` و`customer-desk` مثبّتة، وMCP `crm` مسجّل؛
+  مكتب العملاء يقرأ ويصنّف ولا يرسل.
 - الاقتران: `is_logged_in:true` للرقم `966502369637` — بلا QR بعد نقل `storages/`.
 - `doctor.sh`: **22 فحصًا ناجحًا · 0 فشل**.
-- الاختبارات: `python3 -m unittest discover -s bridge/tests` → 126 اختبارًا.
+- الاختبارات: `python3 -m unittest discover -s bridge/tests` → **135 اختبارًا OK** ·
+  `scripts/e2e_local.py` → **34/34** (منها رد سريع يصل GOWA وتصنيف عبر MCP).
 - CI على GitHub: أخضر.
 
 ## الريبو

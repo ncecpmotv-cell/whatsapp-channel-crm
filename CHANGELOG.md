@@ -4,6 +4,38 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.24.0] — 2026-12-04
+
+### Added
+
+- **Customer desk.** `crm_contacts` now carries intent, priority, summary, tags, next action
+  and its time, last outbound, source post and classification time; `crm_messages` carries
+  `context_post_id`, so an inbound reply is linked to the channel post that caused it.
+- **One-call digest for PicoClaw.** `crm_contacts_digest` returns up to 25 customers with
+  identity, stage, intent, priority, tags, last message, unread count and deals;
+  `crm_contact_timeline` opens one customer; `crm_contact_update` writes the classification.
+  None of them can send a message.
+- **UI**: customers list with search/stage/intent/unread filters and stats, customer detail
+  with timeline + quick reply + classification + deals, unread inbox with reply and mark-read,
+  and deals with next-action dates. Replies go through GOWA, are stored as outbound, and mark
+  the inbound thread read; CSRF and the origin guard cover every new POST route.
+- **`customer-desk` skill** for PicoClaw: reads the digest, classifies with deterministic
+  rules, and writes profiles without sending anything.
+
+### Removed
+
+- **Forwards metric.** GOWA always returns `forwards=0` for channels, so the dashboard,
+  metrics page, post page, channel tables and `channel_metrics` no longer show or compute it;
+  engagement is `reactions / views`. The database column stays for history only.
+
+### Verified
+
+```
+tests → 135 python tests, OK
+scripts/e2e_local.py → 34/34 checks passed (quick reply reached GOWA, timeline, profile, digest)
+scripts/check_docs.py → 36 feature pages, OK
+```
+
 ## [4.23.2] — 2026-12-03
 
 ### Security

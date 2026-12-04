@@ -37,7 +37,15 @@ CREATE TABLE IF NOT EXISTS crm_contacts (
     stage        TEXT NOT NULL DEFAULT 'lead',
     tags         TEXT NOT NULL DEFAULT '',
     notes        TEXT,
+    intent       TEXT NOT NULL DEFAULT '',
+    priority     INTEGER NOT NULL DEFAULT 0,
+    summary      TEXT,
+    next_action  TEXT,
+    next_action_at INTEGER,
     last_inbound INTEGER,
+    last_outbound INTEGER,
+    source_post_id TEXT,
+    classified_at INTEGER,
     created_at   INTEGER NOT NULL,
     updated_at   INTEGER NOT NULL
 );
@@ -75,6 +83,7 @@ CREATE TABLE IF NOT EXISTS crm_messages (
     message_id  TEXT UNIQUE,
     body        TEXT,
     media_type  TEXT,
+    context_post_id TEXT,
     at          INTEGER NOT NULL,
     read        INTEGER NOT NULL DEFAULT 0
 );
@@ -199,6 +208,7 @@ STAGES = ("draft", "scheduled", "publishing", "published", "failed")
 LEGACY_STATUSES = {"idea": "draft", "review": "draft"}
 DEAL_STAGES = ("new", "contacted", "proposal", "negotiation", "won", "lost")
 CONTACT_STAGES = ("lead", "qualified", "customer", "partner", "cold")
+CONTACT_INTENTS = ("استفسار", "تعاون", "دعم", "فرصة", "شكوى", "أخرى")
 
 
 def _now() -> int:
@@ -288,6 +298,33 @@ class CrmClient:
                 self._conn.execute("ALTER TABLE crm_posts ADD COLUMN meta TEXT")
             if "variant_of" not in columns:
                 self._conn.execute("ALTER TABLE crm_posts ADD COLUMN variant_of TEXT")
+            contact_columns = {row[1] for row in self._conn.execute(
+                "PRAGMA table_info(crm_contacts)")}
+            for column, ddl in (
+                    ("intent", "TEXT NOT NULL DEFAULT ''"),
+                    ("priority", "INTEGER NOT NULL DEFAULT 0"),
+                    ("summary", "TEXT"),
+                    ("next_action", "TEXT"),
+                    ("next_action_at", "INTEGER"),
+                    ("last_outbound", "INTEGER"),
+                    ("source_post_id", "TEXT"),
+                    ("classified_at", "INTEGER")):
+                if column not in contact_columns:
+                    self._conn.execute(f"ALTER TABLE crm_contacts ADD COLUMN {column} {ddl}")
+            message_columns = {row[1] for row in self._conn.execute(
+                "PRAGMA table_info(crm_messages)")}
+            if "context_post_id" not in message_columns:
+                self._conn.execute("ALTER TABLE crm_messages ADD COLUMN context_post_id TEXT")
+            self._conn.executescript("""
+                CREATE INDEX IF NOT EXISTS crm_contacts_intent ON crm_contacts(intent);
+                CREATE INDEX IF NOT EXISTS crm_contacts_next ON crm_contacts(next_action_at)
+                    WHERE next_action_at IS NOT NULL;
+                CREATE INDEX IF NOT EXISTS crm_messages_unread ON crm_messages(read, at)
+                    WHERE direction = 'in';
+                CREATE INDEX IF NOT EXISTS crm_messages_context ON crm_messages(context_post_id)
+                    WHERE context_post_id IS NOT NULL;
+                CREATE INDEX IF NOT EXISTS crm_deals_contact ON crm_deals(contact_id);
+            """)
             self._conn.commit()
 
     # ------------------------------------------------------------------
@@ -369,38 +406,218 @@ class CrmClient:
         self._exec("UPDATE crm_contacts SET last_inbound = ?, updated_at = ? WHERE id = ?",
                    (_now(), _now(), contact_id))
 
-    def list_contacts(self, q: str | None = None, limit: int = 200) -> list[dict]:
+    def list_contacts(self, q: str | None = None, limit: int = 200,
+                      intent: str | None = None, stage: str | None = None,
+                      unread: bool = False) -> list[dict]:
+        clauses, params = [], []
         if q:
             like = f"%{q}%"
-            return self._all(
-                "SELECT * FROM crm_contacts WHERE name LIKE ? OR phone LIKE ? OR org LIKE ? "
-                "ORDER BY COALESCE(last_inbound, updated_at) DESC LIMIT ?",
-                (like, like, like, limit),
-            )
+            clauses.append("(name LIKE ? OR phone LIKE ? OR org LIKE ? OR tags LIKE ?)")
+            params.extend([like, like, like, like])
+        if intent:
+            clauses.append("intent = ?")
+            params.append(intent)
+        if stage:
+            clauses.append("stage = ?")
+            params.append(stage)
+        if unread:
+            clauses.append(
+                "EXISTS (SELECT 1 FROM crm_messages m WHERE m.contact_id = crm_contacts.id "
+                "AND m.direction = 'in' AND m.read = 0)")
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        params.append(limit)
         return self._all(
-            "SELECT * FROM crm_contacts ORDER BY COALESCE(last_inbound, updated_at) DESC LIMIT ?",
-            (limit,),
-        )
+            f"""SELECT c.*,
+                   (SELECT COUNT(*) FROM crm_messages m WHERE m.contact_id = c.id
+                    AND m.direction = 'in' AND m.read = 0) AS unread,
+                   (SELECT body FROM crm_messages m WHERE m.contact_id = c.id
+                    ORDER BY m.at DESC LIMIT 1) AS last_message,
+                   (SELECT at FROM crm_messages m WHERE m.contact_id = c.id
+                    ORDER BY m.at DESC LIMIT 1) AS last_message_at
+                FROM crm_contacts c {where}
+                ORDER BY COALESCE(c.last_inbound, c.updated_at) DESC LIMIT ?""",
+            tuple(params))
+
+    def update_contact_profile(self, contact_id: str, **fields) -> dict:
+        """Classification/identity fields. Empty strings clear; invalid stages are refused."""
+        existing = self.get_contact(contact_id)
+        if not existing:
+            raise ValueError("العميل غير موجود")
+        columns, params = [], []
+        for key, column in (("name", "name"), ("org", "org"), ("notes", "notes"),
+                            ("summary", "summary"), ("next_action", "next_action"),
+                            ("intent", "intent"), ("source_post_id", "source_post_id")):
+            if key in fields:
+                value = (fields.get(key) or "").strip() or None
+                columns.append(f"{column} = ?")
+                params.append(value)
+        if "stage" in fields and fields["stage"]:
+            if fields["stage"] not in CONTACT_STAGES:
+                raise ValueError("مرحلة غير معروفة")
+            columns.append("stage = ?")
+            params.append(fields["stage"])
+        if "priority" in fields and fields["priority"] is not None:
+            priority = max(0, min(3, int(fields["priority"])))
+            columns.append("priority = ?")
+            params.append(priority)
+        if "tags" in fields:
+            tags = fields["tags"]
+            if isinstance(tags, (list, tuple)):
+                tags = ",".join(str(t).strip() for t in tags if str(t).strip())
+            columns.append("tags = ?")
+            params.append((tags or "").strip())
+        if "next_action_at" in fields:
+            columns.append("next_action_at = ?")
+            params.append(int(fields["next_action_at"]) if fields["next_action_at"] else None)
+        if not columns:
+            return existing
+        columns.append("updated_at = ?")
+        params.append(_now())
+        if any(k in fields for k in ("intent", "priority", "summary", "stage")):
+            columns.append("classified_at = ?")
+            params.append(_now())
+        params.append(contact_id)
+        self._exec(f"UPDATE crm_contacts SET {', '.join(columns)} WHERE id = ?", tuple(params))
+        return self.get_contact(contact_id) or existing
+
+    def contact_digest(self, limit: int = 25, unclassified_only: bool = True,
+                       unread_only: bool = False) -> list[dict]:
+        """Compact customer rows for the agent: identity + last message + counters."""
+        clauses = []
+        if unclassified_only:
+            clauses.append("COALESCE(c.intent, '') = ''")
+        if unread_only:
+            clauses.append(
+                "EXISTS (SELECT 1 FROM crm_messages m WHERE m.contact_id = c.id "
+                "AND m.direction = 'in' AND m.read = 0)")
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        rows = self._all(f"""
+            SELECT c.id, c.name, c.phone, c.org, c.stage, c.intent, c.priority,
+                   c.tags, c.summary, c.next_action, c.next_action_at,
+                   c.last_inbound, c.last_outbound, c.source_post_id,
+                   (SELECT COUNT(*) FROM crm_messages m WHERE m.contact_id = c.id
+                    AND m.direction = 'in' AND m.read = 0) AS unread,
+                   (SELECT body FROM crm_messages m WHERE m.contact_id = c.id
+                    ORDER BY m.at DESC LIMIT 1) AS last_message,
+                   (SELECT at FROM crm_messages m WHERE m.contact_id = c.id
+                    ORDER BY m.at DESC LIMIT 1) AS last_message_at,
+                   (SELECT COUNT(*) FROM crm_deals d WHERE d.contact_id = c.id) AS deals
+            FROM crm_contacts c {where}
+            ORDER BY c.priority DESC, COALESCE(c.last_inbound, c.updated_at) DESC
+            LIMIT ?""", (max(1, min(100, limit)),))
+        for row in rows:
+            row["last_message"] = (row.get("last_message") or "")[:180]
+        return rows
+
+    def contact_detail(self, contact_id: str) -> dict | None:
+        contact = self.get_contact(contact_id)
+        if not contact:
+            return None
+        messages = self.list_messages(contact_id, 200, ascending=True)
+        for message in messages:
+            if message.get("context_post_id"):
+                post = self.get_channel_post(message["context_post_id"])
+                message["context_title"] = (post or {}).get("title") or ""
+        return {
+            "contact": contact,
+            "messages": messages,
+            "deals": self.deals_for_contact(contact_id),
+            "activities": self._all(
+                "SELECT * FROM crm_activities WHERE contact_id = ? ORDER BY at DESC LIMIT 30",
+                (contact_id,)),
+        }
+
+    def deals_for_contact(self, contact_id: str) -> list[dict]:
+        return self._all(
+            "SELECT * FROM crm_deals WHERE contact_id = ? ORDER BY updated_at DESC",
+            (contact_id,))
+
+    def customer_stats(self, days: int = 30) -> dict:
+        since = _now() - max(1, days) * 86400
+        total = self._one("SELECT COUNT(*) AS n FROM crm_contacts") or {"n": 0}
+        new = self._one("SELECT COUNT(*) AS n FROM crm_contacts WHERE created_at >= ?",
+                        (since,)) or {"n": 0}
+        unread = self._one(
+            "SELECT COUNT(*) AS n FROM crm_messages WHERE direction='in' AND read=0") or {"n": 0}
+        unread_contacts = self._one(
+            "SELECT COUNT(DISTINCT contact_id) AS n FROM crm_messages "
+            "WHERE direction='in' AND read=0") or {"n": 0}
+        oldest = self._one(
+            "SELECT MIN(at) AS at FROM crm_messages WHERE direction='in' AND read=0") or {}
+        classified = self._one(
+            "SELECT COUNT(*) AS n FROM crm_contacts WHERE COALESCE(intent,'') <> ''") or {"n": 0}
+        deals_open = self._one(
+            "SELECT COUNT(*) AS n FROM crm_deals WHERE stage NOT IN ('won','lost')") or {"n": 0}
+        deals_won = self._one(
+            "SELECT COUNT(*) AS n FROM crm_deals WHERE stage='won'") or {"n": 0}
+        pairs = self._all("""
+            SELECT c.id,
+                   (SELECT MIN(at) FROM crm_messages WHERE contact_id=c.id AND direction='in') AS first_in,
+                   (SELECT MIN(at) FROM crm_messages WHERE contact_id=c.id AND direction='out') AS first_out
+            FROM crm_contacts c""")
+        gaps = [p["first_out"] - p["first_in"] for p in pairs
+                if p["first_in"] and p["first_out"] is not None
+                and p["first_out"] >= p["first_in"]]
+        with_inbound = sum(1 for p in pairs if p["first_in"])
+        return {
+            "days": days,
+            "total_contacts": int(total["n"]),
+            "new_contacts": int(new["n"]),
+            "classified": int(classified["n"]),
+            "unread_messages": int(unread["n"]),
+            "unread_contacts": int(unread_contacts["n"]),
+            "oldest_unread_at": oldest.get("at"),
+            "deals_open": int(deals_open["n"]),
+            "deals_won": int(deals_won["n"]),
+            "avg_response_seconds": int(sum(gaps) / len(gaps)) if gaps else None,
+            "response_rate_pct": round(len(gaps) * 100 / with_inbound, 1) if with_inbound else 0,
+        }
+
+    def mark_contact_read(self, contact_id: str) -> int:
+        cur = self._exec(
+            "UPDATE crm_messages SET read=1 WHERE contact_id=? AND direction='in' AND read=0",
+            (contact_id,))
+        return cur.rowcount
+
+    def mark_message_read(self, message_id: str) -> int:
+        cur = self._exec("UPDATE crm_messages SET read=1 WHERE id=?", (message_id,))
+        return cur.rowcount
+
+    def mark_all_read(self) -> int:
+        cur = self._exec(
+            "UPDATE crm_messages SET read=1 WHERE direction='in' AND read=0")
+        return cur.rowcount
+
+    def add_outbound(self, contact_id: str, body: str, media_type: str = "none") -> dict:
+        result = self.add_message(contact_id, "out", body, media_type=media_type, read=True)
+        self._exec("UPDATE crm_contacts SET last_outbound=?, updated_at=? WHERE id=?",
+                   (_now(), _now(), contact_id))
+        return result
 
     # ------------------------------------------------------------------
     # timeline
     # ------------------------------------------------------------------
     def add_message(self, contact_id: str | None, direction: str, body: str,
                     message_id: str | None = None, media_type: str | None = None,
-                    at: int | None = None, read: bool = False) -> dict:
+                    at: int | None = None, read: bool = False,
+                    context_post_id: str | None = None) -> dict:
         mid = uuid.uuid4().hex[:12]
         self._exec(
-            "INSERT OR IGNORE INTO crm_messages (id, contact_id, direction, message_id, body, media_type, at, read) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (mid, contact_id, direction, message_id, body, media_type, at or _now(), 1 if read else 0),
+            "INSERT OR IGNORE INTO crm_messages (id, contact_id, direction, message_id, body, "
+            "media_type, context_post_id, at, read) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (mid, contact_id, direction, message_id, body, media_type, context_post_id,
+             at or _now(), 1 if read else 0),
         )
         if direction == "in" and contact_id:
             self.touch_inbound(contact_id)
         return {"id": mid}
 
-    def list_messages(self, contact_id: str, limit: int = 50) -> list[dict]:
+    def list_messages(self, contact_id: str, limit: int = 50,
+                      ascending: bool = False) -> list[dict]:
+        order = "ASC" if ascending else "DESC"
         return self._all(
-            "SELECT * FROM crm_messages WHERE contact_id = ? ORDER BY at DESC LIMIT ?",
+            f"SELECT * FROM crm_messages WHERE contact_id = ? "
+            f"ORDER BY at {order}, rowid {order} LIMIT ?",
             (contact_id, limit),
         )
 
@@ -701,12 +918,11 @@ class CrmClient:
     def channel_metrics(self, days: int = 7) -> dict:
         since = _now() - max(1, days) * 86400
         rows = self._all(
-            "SELECT id, title, substr(body, 1, 80) AS body, published_at, views, forwards, reactions "
+            "SELECT id, title, substr(body, 1, 80) AS body, published_at, views, reactions "
             "FROM crm_posts WHERE status='published' AND COALESCE(published_at, updated_at) >= ? "
             "ORDER BY COALESCE(published_at, updated_at) DESC LIMIT 100", (since,))
         total = {
             "views": sum(r["views"] or 0 for r in rows),
-            "forwards": sum(r["forwards"] or 0 for r in rows),
             "reactions": sum(r["reactions"] or 0 for r in rows),
             "posts": len(rows),
         }
@@ -717,42 +933,38 @@ class CrmClient:
         since = _now() - max(1, days) * 86400
         rows = self._all(
             "SELECT id, title, substr(body, 1, 90) AS body, media_type, published_at, "
-            "views, forwards, reactions FROM crm_posts "
+            "views, reactions FROM crm_posts "
             "WHERE status='published' AND COALESCE(published_at, updated_at) >= ? "
             "ORDER BY COALESCE(views, 0) DESC", (since,))
         if not rows:
             return {"days": days, "posts": 0, "note": "لا منشورات منشورة في هذه الفترة"}
 
-        def rate(views: float, forwards: float, reactions: float) -> float:
-            return round((forwards + reactions) * 100 / views, 2) if views else 0.0
+        def rate(views: float, reactions: float) -> float:
+            return round(reactions * 100 / views, 2) if views else 0.0
 
         total: dict[str, float] = {"posts": len(rows),
                  "views": sum(r["views"] or 0 for r in rows),
-                 "forwards": sum(r["forwards"] or 0 for r in rows),
-                 "reactions": sum(r["reactions"] or 0 for r in rows)}
+                      "reactions": sum(r["reactions"] or 0 for r in rows)}
         total["avg_views"] = round(total["views"] / total["posts"], 1)
-        total["engagement_pct"] = rate(total["views"], total["forwards"], total["reactions"])
+        total["engagement_pct"] = rate(total["views"], total["reactions"])
 
         by_type: dict[str, dict] = {}
         for row in rows:
             key = row.get("media_type") or "text"
             bucket = by_type.setdefault(
-                key, {"posts": 0, "views": 0, "forwards": 0, "reactions": 0})
+                key, {"posts": 0, "views": 0, "reactions": 0})
             bucket["posts"] += 1
             bucket["views"] += row["views"] or 0
-            bucket["forwards"] += row["forwards"] or 0
             bucket["reactions"] += row["reactions"] or 0
         for bucket in by_type.values():
             bucket["avg_views"] = round(bucket["views"] / bucket["posts"], 1)
-            bucket["engagement_pct"] = rate(
-                bucket["views"], bucket["forwards"], bucket["reactions"])
+            bucket["engagement_pct"] = rate(bucket["views"], bucket["reactions"])
 
         def brief(row: dict) -> dict:
             return {"id": row["id"], "title": row.get("title") or (row.get("body") or "")[:60],
                     "type": row.get("media_type") or "text", "views": row["views"] or 0,
-                    "forwards": row["forwards"] or 0, "reactions": row["reactions"] or 0,
-                    "engagement_pct": rate(row["views"] or 0, row["forwards"] or 0,
-                                           row["reactions"] or 0)}
+                    "reactions": row["reactions"] or 0,
+                    "engagement_pct": rate(row["views"] or 0, row["reactions"] or 0)}
 
         return {
             "days": days,
@@ -938,7 +1150,7 @@ class CrmClient:
 
     def variant_results(self, post_id: str) -> dict:
         rows = self._all(
-            "SELECT id, title, status, views, forwards, reactions, variant_of FROM crm_posts "
+            "SELECT id, title, status, views, reactions, variant_of FROM crm_posts "
             "WHERE id = ? OR variant_of = ? ORDER BY views DESC", (post_id, post_id))
         published = [r for r in rows if r["status"] == "published"]
         winner = published[0]["id"] if published else None
@@ -1322,7 +1534,6 @@ class CrmClient:
             "status": post.get("status"),
             "kind": post.get("media_type"),
             "views": post.get("views") or 0,
-            "forwards": post.get("forwards") or 0,
             "reactions": post.get("reactions") or 0,
             "published_at": post.get("published_at"),
             "brand_version": self.get_brand().get("version"),
@@ -1524,21 +1735,19 @@ class CrmClient:
     def channel_summary(self, days: int = 30) -> dict:
         since = _now() - max(1, days) * 86400
         posts = self._all(
-            "SELECT id, title, body, views, forwards, reactions, published_at FROM crm_posts "
+            "SELECT id, title, body, views, reactions, published_at FROM crm_posts "
             "WHERE status='published' AND COALESCE(published_at, updated_at) >= ? "
             "ORDER BY COALESCE(published_at, updated_at) DESC", (since,))
         views = sum(p["views"] or 0 for p in posts)
-        forwards = sum(p["forwards"] or 0 for p in posts)
         reactions = sum(p["reactions"] or 0 for p in posts)
         best = max(posts, key=lambda p: p["views"] or 0, default=None)
         return {
             "days": days,
             "count": len(posts),
             "views": views,
-            "forwards": forwards,
             "reactions": reactions,
             "avg_views": round(views / len(posts), 1) if posts else 0,
-            "engagement_pct": round((forwards + reactions) * 100 / views, 2) if views else 0,
+            "engagement_pct": round(reactions * 100 / views, 2) if views else 0,
             "best": best,
             "top": sorted(posts, key=lambda p: (p["views"] or 0), reverse=True)[:5],
             "posts": posts,
@@ -1546,7 +1755,7 @@ class CrmClient:
 
     def daily_series(self, days: int = 14) -> list[dict]:
         rows = self._all(
-            "SELECT day, SUM(views) AS views, SUM(forwards) AS forwards, SUM(reactions) AS reactions "
+            "SELECT day, SUM(views) AS views, SUM(reactions) AS reactions "
             "FROM crm_stats WHERE day >= date('now', ?) GROUP BY day ORDER BY day ASC",
             (f"-{max(1, days)} day",))
         return rows

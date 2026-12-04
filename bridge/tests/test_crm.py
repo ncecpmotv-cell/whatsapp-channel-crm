@@ -271,7 +271,8 @@ class CrmTest(unittest.TestCase):
         self.crm.update_counters(post["id"], 100, 5, 3, server_id=77)
         m = self.crm.channel_metrics(7)
         self.assertEqual(m["total"]["views"], 100)
-        self.assertEqual(m["total"]["forwards"], 5)
+        self.assertEqual(m["total"]["reactions"], 3)
+        self.assertNotIn("forwards", m["total"])
 
 
 if __name__ == "__main__":

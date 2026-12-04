@@ -210,6 +210,67 @@ def main() -> int:
             fresh = client.get_channel_post(archived[0]["id"])
             check("counters updated from feed", fresh["views"] >= 12,
                   f"views={fresh['views']} forwards={fresh['forwards']} reactions={fresh['reactions']}")
+        # --- customer desk: contacts, quick reply, profile, inbox read
+        contact = client.upsert_contact("+966500000099", name="عميل اختبار")
+        cid = contact["id"]
+        client.add_message(cid, "in", "أريد عرضًا لمنصتكم")
+        status, body, _ = http("GET", "/ui/contacts?q=%D8%B9%D9%85%D9%8A%D9%84",
+                                headers={"Authorization": auth})
+        check("customers list renders the contact", status == 200 and "عميل اختبار".encode() in body,
+              str(status))
+        status, body, _ = http("GET", f"/ui/contact/{cid}",
+                                headers={"Authorization": auth})
+        check("contact detail renders reply + profile", status == 200
+              and "رد سريع".encode() in body and "التصنيف والمتابعة".encode() in body, str(status))
+        status, body, _ = http("GET", "/ui/inbox", headers={"Authorization": auth})
+        check("inbox lists the unread message", status == 200
+              and "أريد عرضًا".encode() in body, str(status))
+
+        form = urllib.parse.urlencode({"body": "وصلنا طلبك، أرسلنا العرض الآن.", "csrf": csrf}).encode()
+        status, _, _ = http("POST", f"/ui/contact/{cid}/reply", form,
+                            {"Authorization": auth, "Content-Type": "application/x-www-form-urlencoded"})
+        check("quick reply accepted", status in (200, 303), str(status))
+        check("quick reply reached GOWA", SENT and SENT[-1].get("phone") == "+966500000099",
+              str(SENT[-1:])[:140])
+        detail = client.contact_detail(cid)
+        assert detail is not None
+        check("reply stored in the timeline",
+              any(m["direction"] == "out" and "العرض" in m["body"] for m in detail["messages"]))
+        check("outbound timestamp stored", bool(client.get_contact(cid)["last_outbound"]))
+        detail = client.contact_detail(cid)
+        assert detail is not None
+        check("reply marks the contact read",
+              all(m["read"] for m in detail["messages"] if m["direction"] == "in"))
+
+        form = urllib.parse.urlencode({
+            "stage": "qualified", "intent": "فرصة", "priority": "2",
+            "tags": "عرض سعر، متابعة", "summary": "يريد عرضًا للمنصة",
+            "next_action": "إرسال عرض رسمي", "next_action_at": "2030-01-01T09:00",
+            "csrf": csrf}).encode()
+        status, _, _ = http("POST", f"/ui/contact/{cid}/profile", form,
+                            {"Authorization": auth, "Content-Type": "application/x-www-form-urlencoded"})
+        check("profile update accepted", status in (200, 303), str(status))
+        updated = client.get_contact(cid)
+        check("profile persisted intent/priority",
+              updated["intent"] == "فرصة" and updated["priority"] == 2,
+              str(updated["intent"]))
+
+        rpc = json.dumps({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {
+            "name": "crm_contacts_digest", "arguments": {"limit": 10, "unclassified_only": False}}}).encode()
+        status, body, _ = http("POST", "/mcp", rpc,
+                               {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"})
+        digest = json.loads(body)["result"]
+        check("MCP customer digest returns the contact", status == 200
+              and "عميل اختبار" in json.dumps(digest, ensure_ascii=False), str(status))
+
+        client.add_message(cid, "in", "متابعة أخيرة")
+        message_id = client.inbox(5)[0]["id"]
+        form = urllib.parse.urlencode({"message_id": message_id, "csrf": csrf}).encode()
+        status, _, _ = http("POST", "/ui/inbox/read", form,
+                            {"Authorization": auth, "Content-Type": "application/x-www-form-urlencoded"})
+        check("inbox mark-read accepted", status in (200, 303), str(status))
+        check("inbox mark-read persisted",
+              any(m["id"] == message_id and m["read"] for m in client.list_messages(cid)))
         store.close()
     finally:
         proc.terminate()

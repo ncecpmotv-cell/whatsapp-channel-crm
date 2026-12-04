@@ -35,7 +35,10 @@ INSTRUCTIONS = (
     "المحتوى اليومي ٣ مواد متنوعة: بطاقة مرئية + نص قصير مع إيموجي + رابط/خبر تطويري بمصدره. "
     "الروابط والأخبار تُؤخذ من tools.web أو crm_radar_scan مع ذكر المصدر — لا تخترع خبرًا. "
     "أنشئ مسودة بـ crm_create_channel_post ثم اقترح وقتًا بـ content_schedule — "
-    "النشر النهائي قرار بشري من الواجهة."
+    "النشر النهائي قرار بشري من الواجهة. "
+    "لتصنيف العملاء: crm_contacts_digest أولًا، ثم crm_contact_timeline لمن يحتاج تفصيلًا، "
+    "ثم crm_contact_update بـintent/priority/summary/tags/stage/next_action. "
+    "لا ترسل رسالة لأي عميل — الرد البشري من الواجهة."
 )
 
 CRM_ENTITIES = ["Contact", "Deal", "WhatsAppChannelPost"]
@@ -442,7 +445,7 @@ TOOLS = [
     },
     {
         "name": "channel_metrics",
-        "description": "Channel numbers: views / forwards / reactions for the last N days.",
+        "description": "Channel numbers: views / reactions for the last N days (forwards are not exposed by WhatsApp).",
         "inputSchema": {
             "type": "object",
             "properties": {"days": {"type": "integer", "minimum": 1, "maximum": 90, "default": 7}},
@@ -462,6 +465,59 @@ TOOLS = [
                 "notes": {"type": "string"},
             },
             "required": ["phone"],
+        },
+    },
+    {
+        "name": "crm_contacts_digest",
+        "description": "Read customers for classification in one compact call: identity, stage, "
+                       "intent, priority, tags, last message, unread count, deals. Use it before "
+                       "classifying anyone; one batch per call.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 25},
+                "unclassified_only": {"type": "boolean", "default": True},
+                "unread_only": {"type": "boolean", "default": False},
+            },
+        },
+    },
+    {
+        "name": "crm_contact_timeline",
+        "description": "One customer with the full inbound/outbound timeline and deals.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"id": {"type": "string"}},
+            "required": ["id"],
+        },
+    },
+    {
+        "name": "crm_contact_update",
+        "description": "Write a customer classification: intent, priority, summary, tags, stage, "
+                       "next action and its time. Never sends a message.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string"},
+                "intent": {"type": "string",
+                           "enum": ["استفسار", "تعاون", "دعم", "فرصة", "شكوى", "أخرى"]},
+                "priority": {"type": "integer", "minimum": 0, "maximum": 3},
+                "summary": {"type": "string", "description": "one or two sentences"},
+                "tags": {"type": "array", "items": {"type": "string"}},
+                "stage": {"type": "string",
+                          "enum": ["lead", "qualified", "customer", "partner", "cold"]},
+                "next_action": {"type": "string"},
+                "next_action_at": {"type": "string", "description": "ISO-8601 or epoch seconds"},
+            },
+            "required": ["id"],
+        },
+    },
+    {
+        "name": "crm_customer_stats",
+        "description": "Customer desk numbers: total, new, unread, oldest unread, response time, deals.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"days": {"type": "integer", "minimum": 1, "maximum": 365,
+                                    "default": 30}},
         },
     },
     {
@@ -986,6 +1042,35 @@ class McpServer:
         return self.crm.upsert_contact(args["phone"], name=args.get("name"), org=args.get("org"),
                                       stage=args.get("stage"), tags=args.get("tags"),
                                       notes=args.get("notes"))
+
+    def _tool_crm_contacts_digest(self, args: dict) -> dict:
+        rows = self.crm.contact_digest(
+            int(args.get("limit") or 25),
+            unclassified_only=bool(args.get("unclassified_only", True)),
+            unread_only=bool(args.get("unread_only", False)))
+        return {"count": len(rows), "contacts": rows}
+
+    def _tool_crm_contact_timeline(self, args: dict) -> dict:
+        if not args.get("id"):
+            raise McpError(-32602, "id is required")
+        detail = self.crm.contact_detail(args["id"])
+        if not detail:
+            raise McpError(-32602, "contact not found")
+        return detail
+
+    def _tool_crm_contact_update(self, args: dict) -> dict:
+        if not args.get("id"):
+            raise McpError(-32602, "id is required")
+        from service import to_epoch
+        patch = {k: args[k] for k in
+                 ("intent", "priority", "summary", "tags", "stage", "next_action")
+                 if k in args}
+        if "next_action_at" in args:
+            patch["next_action_at"] = to_epoch(args["next_action_at"])
+        return self.crm.update_contact_profile(args["id"], **patch)
+
+    def _tool_crm_customer_stats(self, args: dict) -> dict:
+        return self.crm.customer_stats(int(args.get("days") or 30))
 
     def _tool_deal_update(self, args: dict) -> dict:
         from service import to_epoch

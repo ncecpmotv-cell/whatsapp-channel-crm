@@ -59,18 +59,22 @@ curl -s -X POST http://127.0.0.1:8085/hook/publish \
 
 ## MCP server
 
-JSON-RPC 2.0 at `POST /mcp`. 16 tools:
+JSON-RPC 2.0 at `POST /mcp`. 47 tools (the customer, content, channel and ops families; this table lists the main ones):
 
 | Tool | What it does |
 |---|---|
 | `crm_search` | Search contacts, deals and posts |
 | `crm_get` | Fetch one record by id |
+| `crm_contacts_digest` | Up to 25 customers with stage, intent, priority, tags, last message, unread and deals — the one call PicoClaw classifies from |
+| `crm_contact_timeline` | One customer with the full inbound/outbound timeline and deals |
+| `crm_contact_update` | Write intent, priority, summary, tags, stage, next action and its time — never sends |
+| `crm_customer_stats` | Total/new/unread customers, oldest unread, response time, open/won deals |
 | `crm_create_channel_post` | Create a draft (never published directly) |
 | `crm_update_channel_post` | Edit a draft (agent cannot set `scheduled` unless `AGENT_CAN_PUBLISH=1`) |
 | `content_schedule` | Propose a publishing time; status stays `draft` for human approval |
 | `crm_list_ready_posts` | Scheduled posts awaiting their time |
 | `channel_info` | Channel name, jid, subscribers, invite — `jid` is the exact address for `wa_send` |
-| `channel_metrics` | Views/forwards/reactions per post and in total |
+| `channel_metrics` | Views/reactions per post and in total (forwards are not exposed by WhatsApp) |
 | `content_insights` | Per-type averages, engagement rate, cadence, top 5 and weakest 3 in a window — the analysis tool for planning |
 | `posting_times` | Best weekday/hour pairs by average views (local time) and the weakest buckets |
 | `contact_upsert` | Create or update a contact |

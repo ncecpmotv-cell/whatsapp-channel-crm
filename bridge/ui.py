@@ -25,6 +25,22 @@ TYPE_AR = {
     "text": "نص", "image": "صورة", "video": "فيديو", "audio": "صوت",
     "file": "ملف", "link": "رابط", "poll": "استبيان", "none": "نص",
 }
+CONTACT_STAGES_AR = {
+    "lead": "مهتم",
+    "qualified": "مؤهل",
+    "customer": "عميل",
+    "partner": "شريك",
+    "cold": "بارد",
+}
+INTENT_AR = {
+    "استفسار": "استفسار",
+    "تعاون": "تعاون",
+    "دعم": "دعم",
+    "فرصة": "فرصة",
+    "شكوى": "شكوى",
+    "أخرى": "أخرى",
+}
+PRIORITY_AR = {0: "عادي", 1: "مهم", 2: "عاجل", 3: "حرج"}
 DEAL_STAGES_AR = {
     "new": "جديد",
     "contacted": "تواصل",
@@ -432,6 +448,7 @@ def reports_block(reports: dict | None) -> str:
         for a in (reports.get("angles") or [])[:3]) or '<p class="muted">لا زوايا جديدة — اضغط «امسح الرادار».</p>'
 
     ops = reports.get("ops") or {}
+    customers = reports.get("customers") or {}
     return f"""
 <h2>مؤشرات الأداء <span class="muted">آخر 30 يومًا</span></h2>
 <div class="grid">
@@ -439,6 +456,17 @@ def reports_block(reports: dict | None) -> str:
   <div class="stat"><b>{engagement}%</b><span>معدل التفاعل</span></div>
   <div class="stat"><b>{esc(insights.get("cadence_per_week", 0))}</b><span>منشور/أسبوع</span></div>
   <div class="stat"><b>{delta_txt}</b><span>نمو المشتركين</span></div>
+</div>
+<h2>العملاء <span class="badge draft">{esc(customers.get("unread_messages", 0))} غير مقروء</span></h2>
+<div class="grid">
+  <div class="stat"><b>{esc(customers.get("new_contacts", 0))}</b><span>عملاء جدد</span></div>
+  <div class="stat"><b>{esc(customers.get("unread_contacts", 0))}</b><span>ينتظرون ردًا</span></div>
+  <div class="stat"><b>{esc(_fmt_seconds(customers.get("avg_response_seconds")))}</b><span>متوسط أول رد</span></div>
+  <div class="stat"><b>{esc(customers.get("deals_won", 0))}</b><span>فرص فازت</span></div>
+</div>
+<div class="row" style="justify-content:flex-start;gap:10px">
+  <a class="chip" href="/ui/inbox">صندوق الوارد</a>
+  <a class="chip" href="/ui/contacts">كل العملاء</a>
 </div>
 <h2>أفضل أوقات النشر</h2>
 <div class="card">{times}</div>
@@ -597,7 +625,6 @@ def dashboard(stats: dict, scheduled: list[dict], followups: list[dict],
 <h2>أرقام القناة — {esc(total.get("posts", 0))} منشورًا</h2>
 <div class="grid">
   {stat("مشاهدات", total.get("views", 0))}
-  {stat("إعادة تمرير", total.get("forwards", 0))}
   {stat("تفاعل", total.get("reactions", 0))}
   {stat("رسائل غير مقروءة", unread)}
 </div>
@@ -807,42 +834,228 @@ def plan_page(plan: dict | None, notice: str = "", draft_ids: set | None = None)
     return page("الخطة", body, "today")
 
 
-def contacts_page(contacts: list[dict]) -> bytes:
+def _contact_badges(contact: dict) -> str:
+    stage = CONTACT_STAGES_AR.get(contact.get("stage") or "", contact.get("stage") or "")
+    intent = contact.get("intent") or "غير مصنّف"
+    priority = int(contact.get("priority") or 0)
+    bits = [f'<span class="badge">{esc(stage)}</span>',
+            f'<span class="badge">{esc(intent)}</span>']
+    if priority:
+        bits.append(f'<span class="badge">{esc(PRIORITY_AR.get(priority, priority))}</span>')
+    return "".join(bits)
+
+
+def _fmt_seconds(seconds) -> str:
+    if seconds is None:
+        return "—"
+    seconds = int(seconds)
+    if seconds < 60:
+        return f"{seconds} ث"
+    if seconds < 3600:
+        return f"{seconds // 60} د"
+    return f"{seconds // 3600} س"
+
+
+def _local_input(ts) -> str:
+    if not ts:
+        return ""
+    local = dt.datetime.utcfromtimestamp(int(ts)) + dt.timedelta(hours=TZ_OFFSET)
+    return local.strftime("%Y-%m-%dT%H:%M")
+
+
+def contacts_page(contacts: list[dict], stats: dict | None = None, q: str = "",
+                  intent: str = "", stage: str = "", unread: bool = False) -> bytes:
+    stats = stats or {}
     rows = "".join(f"""
-<div class="card"><div class="row">
-  <div class="stack"><b>{esc(c["name"] or c["phone"])}</b>
-  <span class="muted">{esc(c["phone"])} · {esc(c.get("org") or "—")} · {esc(c.get("stage"))}</span></div>
-  <span class="muted">{fmt_ts(c.get("last_inbound"))}</span>
-</div></div>""" for c in contacts) or '<p class="muted">لا عملاء بعد.</p>'
+<a class="card" href="/ui/contact/{esc(c['id'])}">
+  <div class="row">
+    <div class="stack"><b>{esc(c["name"] or c["phone"])}</b>
+      <span class="muted">{esc(c["phone"])} · {esc(c.get("org") or "—")}</span>
+      <span class="muted">{(esc(c.get("last_message") or "")[:90])}</span>
+    </div>
+    <div class="stack" style="align-items:flex-end">
+      {_contact_badges(c)}
+      {f'<span class="badge">{esc(c["unread"])} غير مقروء</span>' if c.get("unread") else ""}
+      <span class="muted">{fmt_ts(c.get("last_message_at") or c.get("last_inbound"))}</span>
+    </div>
+  </div>
+</a>""" for c in contacts) or '<p class="muted">لا عملاء بعد.</p>'
+    stage_options = "".join(
+        f'<option value="{esc(k)}"{" selected" if k == stage else ""}>{esc(v)}</option>'
+        for k, v in CONTACT_STAGES_AR.items())
+    intent_options = "".join(
+        f'<option value="{esc(k)}"{" selected" if k == intent else ""}>{esc(v)}</option>'
+        for k, v in INTENT_AR.items())
     body = f"""
 <h1>العملاء</h1>
+<div class="grid">
+  <div class="stat"><b>{esc(stats.get("total_contacts", len(contacts)))}</b><span>إجمالي العملاء</span></div>
+  <div class="stat"><b>{esc(stats.get("unread_messages", 0))}</b><span>رسائل غير مقروءة</span></div>
+  <div class="stat"><b>{esc(stats.get("new_contacts", 0))}</b><span>جدد 30 يومًا</span></div>
+  <div class="stat"><b>{esc(_fmt_seconds(stats.get("avg_response_seconds")))}</b><span>متوسط أول رد</span></div>
+</div>
+<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-start">
+  <a class="chip" href="/ui/inbox">📥 صندوق الوارد {f"({stats.get('unread_messages')})" if stats.get("unread_messages") else ""}</a>
+  <a class="chip" href="/ui/contacts?unread=1">غير المقروء فقط</a>
+  <a class="chip" href="/ui/contacts">الكل</a>
+</div>
+<form method="get" action="/ui/contacts" class="card editor">
+  <input name="q" value="{esc(q)}" placeholder="بحث بالاسم/الجوال/الجهة/الوسم">
+  <div class="row" style="gap:6px;justify-content:flex-start;flex-wrap:wrap">
+    <select name="stage"><option value="">كل المراحل</option>{stage_options}</select>
+    <select name="intent"><option value="">كل التصنيفات</option>{intent_options}</select>
+    <label class="row" style="gap:4px"><input type="checkbox" name="unread" value="1"{" checked" if unread else ""}> غير مقروء</label>
+    <button>تصفية</button>
+  </div>
+</form>
+<details class="card"><summary>إضافة عميل يدويًا</summary>
 <form method="post" action="/ui/contacts/new">
   <input name="phone" placeholder="+9665..." required>
   <input name="name" placeholder="الاسم">
   <input name="org" placeholder="الجهة">
   <button>إضافة</button>
-</form>
+</form></details>
 {rows}
 """
     return page("العملاء", body, "contacts")
 
 
+def inbox_page(items: list[dict], stats: dict | None = None) -> bytes:
+    stats = stats or {}
+    rows = "".join(f"""
+<div class="card editor">
+  <div class="row"><div class="stack">
+    <b><a href="/ui/contact/{esc(m['contact_id'] or '')}">{esc(m.get("contact_name") or m.get("phone") or "—")}</a></b>
+    <span class="muted">{esc(m.get("phone") or "")} · {fmt_ts(m.get("at"))}</span>
+    <p>{esc(m.get("body") or "").replace(chr(10), "<br>")}</p>
+  </div></div>
+  <form method="post" action="/ui/inbox/reply">
+    <input type="hidden" name="contact_id" value="{esc(m['contact_id'] or '')}">
+    <input type="hidden" name="message_id" value="{esc(m['id'])}">
+    <textarea name="body" rows="2" maxlength="1024" placeholder="اكتب الرد…" required></textarea>
+    <button>إرسال الرد</button>
+  </form>
+  <form method="post" action="/ui/inbox/read">
+    <input type="hidden" name="message_id" value="{esc(m['id'])}">
+    <button class="ghost">تعليم كمقروء</button>
+  </form>
+</div>""" for m in items) or '<p class="muted">لا رسائل غير مقروءة.</p>'
+    body = f"""
+<h1>صندوق الوارد</h1>
+<div class="grid">
+  <div class="stat"><b>{esc(stats.get("unread_messages", len(items)))}</b><span>غير مقروء</span></div>
+  <div class="stat"><b>{esc(stats.get("unread_contacts", 0))}</b><span>عملاء ينتظرون</span></div>
+  <div class="stat"><b>{fmt_ts(stats.get("oldest_unread_at"))}</b><span>أقدم رسالة</span></div>
+</div>
+<div class="row" style="justify-content:flex-start">
+  <form method="post" action="/ui/inbox/read"><button class="ghost">تعليم الكل كمقروء</button></form>
+</div>
+{rows}
+"""
+    return page("صندوق الوارد", body, "contacts")
+
+
+def contact_page(detail: dict) -> bytes:
+    c = detail["contact"]
+    messages = detail.get("messages") or []
+    deals = detail.get("deals") or []
+    unread = sum(1 for m in messages if m.get("direction") == "in" and not m.get("read"))
+    timeline = "".join(f"""
+<div class="card">
+  <div class="row"><span class="badge">{'وارد' if m.get("direction") == 'in' else 'صادر'}</span>
+    <span class="muted">{fmt_ts(m.get("at"))}</span></div>
+  <p>{esc(m.get("body") or "").replace(chr(10), "<br>")}</p>
+  {f'<a class="muted" href="/ui/post/{esc(m["context_post_id"])}">ضمن منشور: {esc(m.get("context_title") or "")}</a>' if m.get("context_post_id") else ""}
+</div>""" for m in messages) or '<p class="muted">لا رسائل بعد.</p>'
+    stage_options = "".join(
+        f'<option value="{esc(k)}"{" selected" if k == c.get("stage") else ""}>{esc(v)}</option>'
+        for k, v in CONTACT_STAGES_AR.items())
+    intent_options = '<option value="">غير مصنّف</option>' + "".join(
+        f'<option value="{esc(k)}"{" selected" if k == c.get("intent") else ""}>{esc(v)}</option>'
+        for k, v in INTENT_AR.items())
+    priority_options = "".join(
+        f'<option value="{k}"{" selected" if int(c.get("priority") or 0) == k else ""}>{esc(v)}</option>'
+        for k, v in PRIORITY_AR.items())
+    deal_rows = "".join(f"""
+<div class="card"><div class="row"><b>{esc(d["title"])}</b>
+  <span class="badge">{esc(DEAL_STAGES_AR.get(d["stage"], d["stage"]))}</span></div>
+  <span class="muted">{esc(d.get("value") or 0)} {esc(d.get("currency") or "SAR")} · {fmt_ts(d.get("next_action_at"))}</span>
+</div>""" for d in deals) or '<p class="muted">لا فرص مرتبطة.</p>'
+    source = ""
+    if c.get("source_post_id"):
+        source = f'<a class="chip" href="/ui/post/{esc(c["source_post_id"])}">المصدر: منشور القناة</a>'
+    body = f"""
+<h1>{esc(c["name"] or c["phone"])}</h1>
+<div class="row" style="gap:6px;flex-wrap:wrap">
+  {_contact_badges(c)} {source}
+  <a class="chip" href="/ui/contacts">← العملاء</a>
+</div>
+<div class="card"><span class="muted">{esc(c.get("phone") or "")} · {esc(c.get("org") or "—")}</span></div>
+<div class="grid">
+  <div class="stat"><b>{unread}</b><span>غير مقروء</span></div>
+  <div class="stat"><b>{fmt_ts(c.get("last_inbound"))}</b><span>آخر وارد</span></div>
+  <div class="stat"><b>{fmt_ts(c.get("last_outbound"))}</b><span>آخر صادر</span></div>
+  <div class="stat"><b>{len(deals)}</b><span>فرص</span></div>
+</div>
+<form method="post" action="/ui/contact/{esc(c['id'])}/reply" class="card editor">
+  <h2>رد سريع</h2>
+  <textarea name="body" rows="3" maxlength="1024" placeholder="اكتب الرد…" aria-label="نص الرد" required></textarea>
+  <button>إرسال عبر واتساب</button>
+</form>
+<form method="post" action="/ui/contact/{esc(c['id'])}/profile" class="card editor">
+  <h2>التصنيف والمتابعة</h2>
+  <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-start">
+    <label class="stack"><span class="muted">المرحلة</span><select name="stage">{stage_options}</select></label>
+    <label class="stack"><span class="muted">التصنيف</span><select name="intent">{intent_options}</select></label>
+    <label class="stack"><span class="muted">الأولوية</span><select name="priority">{priority_options}</select></label>
+  </div>
+  <label class="stack"><span class="muted">الوسوم (مفصولة بفاصلة)</span><input name="tags" value="{esc(c.get("tags") or "")}"></label>
+  <label class="stack"><span class="muted">الخطوة التالية</span><input name="next_action" value="{esc(c.get("next_action") or "")}"></label>
+  <label class="stack"><span class="muted">موعد المتابعة</span><input type="datetime-local" name="next_action_at" value="{_local_input(c.get("next_action_at"))}"></label>
+  <label class="stack"><span class="muted">ملخص التعريف</span><textarea name="summary" rows="3" maxlength="500">{esc(c.get("summary") or "")}</textarea></label>
+  <button>حفظ التصنيف</button>
+</form>
+<div class="row" style="justify-content:flex-start">
+  <form method="post" action="/ui/contact/{esc(c['id'])}/read"><button class="ghost">تعليم المحادثة كمقروءة</button></form>
+</div>
+<h2>المحادثة</h2>
+{timeline}
+<h2>الفرص</h2>
+{deal_rows}
+<details class="card"><summary>إضافة فرصة</summary>
+<form method="post" action="/ui/contact/{esc(c['id'])}/deal">
+  <input name="title" placeholder="اسم الفرصة" required>
+  <input name="value" type="number" step="0.01" placeholder="القيمة">
+  <select name="stage">{"".join(f'<option value="{esc(k)}">{esc(v)}</option>' for k, v in DEAL_STAGES_AR.items())}</select>
+  <input type="datetime-local" name="next_action_at">
+  <button>إضافة</button>
+</form></details>
+"""
+    return page(c["name"] or c["phone"], body, "contacts")
+
+
 # ---------------------------------------------------------------------- deals
-def deals_page(deals: list[dict]) -> bytes:
+def deals_page(deals: list[dict], contacts: list[dict] | None = None) -> bytes:
     rows = "".join(f"""
 <div class="card"><div class="row">
   <div class="stack"><b>{esc(d["title"])}</b>
-  <span class="muted">{esc(d.get("contact_name") or "—")} · {esc(d.get("value") or 0)} {esc(d.get("currency"))}</span></div>
+  <span class="muted">{f'<a href="/ui/contact/{esc(d["contact_id"])}">{esc(d.get("contact_name") or "عميل")}</a>' if d.get("contact_id") else esc(d.get("contact_name") or "—")} · {esc(d.get("value") or 0)} {esc(d.get("currency"))}</span>
+  <span class="muted">التالي: {fmt_ts(d.get("next_action_at"))}</span></div>
   <span class="badge">{esc(DEAL_STAGES_AR.get(d["stage"], d["stage"]))}</span>
 </div></div>""" for d in deals) or '<p class="muted">لا فرص بعد.</p>'
     options = "".join(f'<option value="{k}">{v}</option>' for k, v in DEAL_STAGES_AR.items())
+    contact_options = "".join(
+        f'<option value="{esc(c["phone"])}">{esc(c.get("name") or c["phone"])}</option>'
+        for c in (contacts or []))
     body = f"""
 <h1>الفرص</h1>
 <form method="post" action="/ui/deals/new">
   <input name="title" placeholder="اسم الفرصة" required>
-  <input name="contact_phone" placeholder="+9665...">
+  <input name="contact_phone" list="contact-phones" placeholder="+9665...">
+  <datalist id="contact-phones">{contact_options}</datalist>
   <input name="value" placeholder="القيمة" type="number" step="0.01">
   <select name="stage">{options}</select>
+  <input type="datetime-local" name="next_action_at">
   <button>إضافة</button>
 </form>
 {rows}
@@ -857,13 +1070,12 @@ def metrics_page(metrics: dict) -> bytes:
 <div class="card"><div class="row">
   <div class="stack"><b>{esc((p["body"] or "")[:80])}</b>
   <span class="muted">{fmt_ts(p.get("published_at"))}</span></div>
-  <span class="muted">👁 {esc(p["views"])} · ↪ {esc(p["forwards"])} · ♥ {esc(p["reactions"])}</span>
+  <span class="muted">👁 {esc(p["views"])} · ♥ {esc(p["reactions"])}</span>
 </div></div>""" for p in metrics.get("posts", [])) or '<p class="muted">لا منشورات.</p>'
     body = f"""
 <h1>القياسات — آخر {esc(metrics.get("days"))} يومًا</h1>
 <div class="grid">
   <div class="stat"><b>{esc(total.get("views", 0))}</b><span>مشاهدات</span></div>
-  <div class="stat"><b>{esc(total.get("forwards", 0))}</b><span>إعادة تمرير</span></div>
   <div class="stat"><b>{esc(total.get("reactions", 0))}</b><span>تفاعل</span></div>
 </div>
 {rows}
@@ -917,9 +1129,8 @@ def _bars(series: list[dict], key: str) -> str:
 
 def post_page(post: dict, history: list[dict], channel: dict | None, notice: str = "") -> bytes:
     views = post.get("views") or 0
-    forwards = post.get("forwards") or 0
     reactions = post.get("reactions") or 0
-    engagement = round((forwards + reactions) * 100 / views, 2) if views else 0
+    engagement = round(reactions * 100 / views, 2) if views else 0
     pid = esc(post["id"])
     actions = ""
     if post["status"] in ("draft", "scheduled"):
@@ -1030,15 +1241,14 @@ def post_page(post: dict, history: list[dict], channel: dict | None, notice: str
     metrics = ""
     if post["status"] == "published" or views:
         stats_rows = "".join(
-            f'<tr><td>{esc(h["day"])}</td><td>{esc(h["views"])}</td><td>{esc(h["forwards"])}</td>'
+            f'<tr><td>{esc(h["day"])}</td><td>{esc(h["views"])}</td>'
             f'<td>{esc(h["reactions"])}</td></tr>'
             for h in reversed(history)
-        ) or '<tr><td colspan="4" class="muted">لا لقطات بعد</td></tr>'
+        ) or '<tr><td colspan="3" class="muted">لا لقطات بعد</td></tr>'
         metrics = f"""
 <h2>الأداء</h2>
 <div class="grid">
   <div class="stat"><b>{esc(views)}</b><span>مشاهدات</span></div>
-  <div class="stat"><b>{esc(forwards)}</b><span>إعادة تمرير</span></div>
   <div class="stat"><b>{esc(reactions)}</b><span>تفاعل</span></div>
   <div class="stat"><b>{esc(engagement)}%</b><span>معدل التفاعل</span></div>
 </div>
@@ -1086,7 +1296,7 @@ def channel_page(info: dict | None, summary: dict, series: list[dict],
         f'<div class="card"><div class="row"><div class="stack">'
         f'<b><a href="/ui/post/{esc(p["id"])}">{esc(p["title"] or (p["body"] or "")[:60])}</a></b>'
         f'<span class="muted">{fmt_ts(p.get("published_at"))}</span></div>'
-        f'<span class="muted">👁 {esc(p["views"] or 0)} · ↪ {esc(p["forwards"] or 0)} · ♥ {esc(p["reactions"] or 0)}</span>'
+        f'<span class="muted">👁 {esc(p["views"] or 0)} · ♥ {esc(p["reactions"] or 0)}</span>'
         f'</div></div>' for p in summary.get("top", [])) or '<p class="muted">لا منشورات منشورة بعد.</p>'
     growth_html = ""
     if growth:
@@ -1115,7 +1325,6 @@ def channel_page(info: dict | None, summary: dict, series: list[dict],
   <div class="stat"><b>{esc(summary.get("count", 0))}</b><span>منشور</span></div>
   <div class="stat"><b>{esc(summary.get("views", 0))}</b><span>إجمالي المشاهدات</span></div>
   <div class="stat"><b>{esc(summary.get("avg_views", 0))}</b><span>متوسط المشاهدات/منشور</span></div>
-  <div class="stat"><b>{esc(summary.get("forwards", 0))}</b><span>إعادة تمرير</span></div>
   <div class="stat"><b>{esc(summary.get("reactions", 0))}</b><span>تفاعل</span></div>
   <div class="stat"><b>{esc(summary.get("engagement_pct", 0))}%</b><span>معدل التفاعل</span></div>
   <div class="stat"><b>{esc(fetched)}</b><span>آخر قراءة من واتساب</span></div>
