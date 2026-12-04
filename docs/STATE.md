@@ -59,7 +59,7 @@ edge/ (في الريبو)      Worker بلا حالة: edge_web_extract · edge_
   بموقف/سؤال ومثال وخطوة (v4.25.0).
 - الاقتران: `is_logged_in:true` للرقم `966502369637` — بلا QR بعد نقل `storages/`.
 - `doctor.sh`: **22 فحصًا ناجحًا · 0 فشل**.
-- الاختبارات: `python3 -m unittest discover -s bridge/tests` → **143 اختبارًا OK** ·
+- الاختبارات: `python3 -m unittest discover -s bridge/tests` → **144 اختبارًا OK** ·
   `scripts/e2e_local.py` → **35/35** (منها رد سريع يصل GOWA وتصنيف عبر MCP).
 - CI على GitHub: أخضر.
 

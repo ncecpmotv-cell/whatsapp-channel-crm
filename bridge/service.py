@@ -381,6 +381,12 @@ class Bridge:
         if not self.crm.claim_post(post_id):
             log.info("skip %s: status=%s", post_id, record.get("status"))
             return
+        check = self.crm.lint_post(post_id)
+        blocking = [issue for issue in check["issues"] if issue["severity"] == "error"]
+        if blocking:
+            message = "؛ ".join(issue["message"] for issue in blocking[:3])
+            self.crm.mark_failed(post_id, message)
+            raise PermanentPublishError(message)
         jid = record.get("channel_jid")
         if not jid:
             self.crm.mark_failed(post_id, "post has no channel_jid")

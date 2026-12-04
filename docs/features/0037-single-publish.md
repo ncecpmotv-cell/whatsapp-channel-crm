@@ -41,7 +41,7 @@ python3 -m unittest bridge.tests.test_bridge -v
   → test_two_concurrent_drains_publish_exactly_once … ok
 
 python3 -m unittest discover -s bridge/tests
-  → Ran 143 tests … OK
+  → Ran 144 tests … OK
 ```
 
 بعد النشر على الجوال: راقب سجل `grep "published"`؛ يجب ألا يظهر نفس المعرّف مرتين.

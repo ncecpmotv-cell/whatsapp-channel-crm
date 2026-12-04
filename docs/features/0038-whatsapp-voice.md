@@ -34,7 +34,7 @@ python3 -m unittest bridge.tests.test_content_style -v
   → 6 tests … OK  (صيغ واتساب، Markdown مرفوض، إيموجي، افتتاح أكاديمي)
 
 python3 -m unittest discover -s bridge/tests
-  → Ran 143 tests … OK
+  → Ran 144 tests … OK
 ```
 
 ## Limits

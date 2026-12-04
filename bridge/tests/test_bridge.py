@@ -61,6 +61,20 @@ class BridgeTest(unittest.TestCase):
     def tearDown(self):
         self.store.close()
 
+    def test_markdown_post_is_not_sent(self):
+        """WhatsApp markers only: a Markdown draft fails before GOWA, not on the channel."""
+        post = self.crm.create_channel_post({
+            "channel_jid": "1203630@newsletter", "title": "t",
+            "body": "**قرار مهم** هذا الأسبوع"})
+        self.crm.schedule_post(post["id"], 1, approved=True)
+        self.store.enqueue("publish", post["id"], {"postId": post["id"]})
+        self.bridge.drain_outbox()
+        self.assertEqual(self.gowa.sent, [])
+        failed = self.crm.get_channel_post(post["id"])
+        assert failed is not None
+        self.assertEqual(failed["status"], "failed")
+        self.assertIn("**", failed["last_error"])
+
     def test_two_concurrent_drains_publish_exactly_once(self):
         """The UI drain and the 10s worker used to race on the same outbox row."""
         post = self.crm.create_channel_post({
