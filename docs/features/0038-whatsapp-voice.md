@@ -3,7 +3,8 @@
 - **Status:** code-complete — بانتظار النشر على الجوال
 - **Roadmap:** R-47
 - **Files:** `bridge/crm.py`, `bridge/mcp.py`, `picoclaw/workspace/AGENTS.md`,
-  `picoclaw/workspace/SOUL.md`, `picoclaw/skills/daily-mix/SKILL.md`,
+  `picoclaw/workspace/SOUL.md`, `picoclaw/workspace/USER.md`,
+  `picoclaw/skills/daily-mix/SKILL.md`,
   `picoclaw/skills/editorial-board/SKILL.md`, `picoclaw/skills/content-strategist/SKILL.md`,
   `bridge/tests/test_content_style.py`
 
@@ -24,8 +25,9 @@
 3. **إيموجي محدود** — ٠–٢ في المنشور كله، إذا أضاف معنى؛ لا إيموجي في العنوان ولا
    سطر إيموجي كامل.
 4. **الفحص** — `crm_lint_post` يرفض `markdown_bold` و`markdown_heading` و`markdown_link`،
-   ويحذّر من الجداول وزيادة الإيموجي والافتتاح الأكاديمي. النبرة تُحقن أيضًا في
-   `AGENTS.md` و`SOUL.md` ومهارات PicoClaw و`brand.tone`.
+   ويحذّر من الجداول وزيادة الإيموجي والافتتاح الأكاديمي. و`_publish` يعيد الفحص قبل أي
+   نداء إلى GOWA، فأي خطأ يوقف النشر ويُعلّم المنشور `failed` بدل وصول Markdown للقناة.
+   النبرة تُحقن أيضًا في `AGENTS.md` و`SOUL.md` ومهارات PicoClaw و`brand.tone`.
 
 ## Verify
 
