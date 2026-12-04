@@ -1,14 +1,13 @@
 import os
 import sys
 import tempfile
-import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import ui
 from crm import CrmClient
 from store import Store
-import ui
 
 
 class CustomerDeskTest(unittest.TestCase):
