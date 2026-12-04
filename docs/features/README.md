@@ -44,6 +44,7 @@ how it works, how it was verified, and what it refuses to do. The template is
 | [0036](0036-customer-desk.md) | Customer desk: full profile, PicoClaw classification, human quick reply | code-complete | R-45 |
 | [0037](0037-single-publish.md) | Single publish: serialize the outbox and make claim atomic | code-complete | R-46 |
 | [0038](0038-whatsapp-voice.md) | WhatsApp-native voice: platform markers and less academic copy | code-complete | R-47 |
+| [0039](0039-premium-rtl-ui.md) | Premium RTL UI: quiet operations system, Tajawal, mobile nav | code-complete | R-48 |
 
 ## Adding one
 

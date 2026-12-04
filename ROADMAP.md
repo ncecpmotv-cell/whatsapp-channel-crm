@@ -119,6 +119,7 @@ name the real channel JID in the error, and fail permanently instead of retrying
 | R-45 | Customer desk: full profile, PicoClaw classification, human quick reply, no forwards metric | v4.24.0 | [0036](docs/features/0036-customer-desk.md) |
 | R-46 | Single publish: serialize the outbox and make claim atomic | v4.25.0 | [0037](docs/features/0037-single-publish.md) |
 | R-47 | WhatsApp-native voice: platform markers and less academic copy | v4.25.0 | [0038](docs/features/0038-whatsapp-voice.md) |
+| R-48 | Premium RTL UI: quiet operations system, Tajawal, mobile nav | v4.26.0 | [0039](docs/features/0039-premium-rtl-ui.md) |
 
 ---
 

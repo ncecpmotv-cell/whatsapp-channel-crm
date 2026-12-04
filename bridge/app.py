@@ -367,7 +367,7 @@ class Handler(BaseHTTPRequestHandler):
                                 compress=False, validators=False)
 
     def _static(self, name: str):
-        if not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", name or ""):
+        if not re.fullmatch(r"(?:fonts/)?[A-Za-z0-9._-]{1,64}", name or ""):
             return self._send(404, {"error": "not found"})
         path = os.path.join(CACHE_DIR, name)
         if not os.path.isfile(path):
@@ -376,6 +376,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, {"error": "not found"})
         ctype = ("text/css; charset=utf-8" if name.endswith(".css")
                  else "text/javascript; charset=utf-8" if name.endswith(".js")
+                 else "font/ttf" if name.endswith(".ttf")
+                 else "font/woff2" if name.endswith(".woff2")
                  else "application/octet-stream")
         accepts_gzip = "gzip" in (self.headers.get("Accept-Encoding") or "")
         gz_path = path + ".gz"
@@ -1179,8 +1181,12 @@ def main() -> int:
     )
     try:
         ui.write_stylesheet(CACHE_DIR)
-    except OSError as exc:  # read-only FS: keep serving the vendored copy
-        log.warning("stylesheet cache unavailable: %s", exc)
+    except OSError as exc:  # read-only cache: update the vendored copy instead
+        try:
+            ui.write_stylesheet(STATIC_DIR)
+            log.warning("stylesheet cache unavailable (%s); updated vendored copy", exc)
+        except OSError:
+            log.warning("stylesheet cache unavailable: %s", exc)
     bridge = Bridge(cfg)
     server = make_server(cfg, bridge)
     bridge.start_workers()

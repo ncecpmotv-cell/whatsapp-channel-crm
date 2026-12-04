@@ -4,6 +4,33 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.26.0] — 2026-12-04
+
+### Changed
+
+- **A quieter, sharper RTL interface.** New design tokens (near-black green, 1px hairlines,
+  one champagne accent), locally hosted **Tajawal**, larger display hierarchy, tabular numbers,
+  and a consistent 15px card radius. The dashboard, content board, customers, inbox, deals and
+  detail pages now share one system instead of page-specific styling.
+- **Mobile navigation is a real bottom bar.** It is fixed to the viewport with safe-area padding;
+  the previous header blur created a containing block that pinned it to the header. Header keeps
+  only brand and utility actions on small screens.
+- **Forms and content are readable at 390px.** Customer classification rows stack full-width,
+  phone/currency/date strings are bidi-isolated, and the content editor shows WhatsApp formatting
+  hints.
+- **CSS delivery is reliable.** If `STATIC_CACHE` is not writable, the server updates the vendored
+  `bridge/static/app.css` instead of serving a stale file; fonts are served as `font/ttf`.
+
+### Verified
+
+```
+tests → 144 python tests, OK
+scripts/e2e_local.py → 35/35 checks passed
+scripts/check_docs.py → 39 feature pages, OK
+headless screenshots: 1600px desktop + 390px mobile (DSF 2), no clipping/overlap
+contrast: #93a096 on #111814 = 6.62:1 · #d2b274 on #0a0e0c = 9.58:1
+```
+
 ## [4.25.0] — 2026-12-04
 
 ### Fixed
